@@ -1,0 +1,258 @@
+# Shared anchors for the application services.
+x-ehim-service: &ehim-service
+  env_file:
+    - path: .env
+      required: false
+  restart: unless-stopped
+
+# Internal service-to-service URLs differ inside the compose network
+# (http://<service>:<port>) from the localhost defaults in .env, so every
+# downstream URL is overridden per service below.
+services:
+  # ------------------------------------------------------------------ infra
+  kafka:
+    image: apache/kafka:3.9.1
+    ports:
+      - '9092:9092'
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      CLUSTER_ID: 4L6g3nShT-eMCtK--X86sw
+
+  redis:
+    image: redis:7.4.2-alpine
+    ports:
+      - '6379:6379'
+    command: redis-server --appendonly yes
+    volumes:
+      - redis-data:/data
+
+  # ------------------------------------------------------- observability
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    ports:
+      - '9090:9090'
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+
+  grafana:
+    image: grafana/grafana:11.6.0
+    ports:
+      - '3000:3000'
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: 'true'
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_AUTH_DISABLE_LOGIN_FORM: 'true'
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - prometheus
+      - loki
+
+  loki:
+    image: grafana/loki:3.4.2
+    ports:
+      - '3100:3100'
+    command: -config.file=/etc/loki/local-config.yaml
+    volumes:
+      - ./monitoring/loki/loki-config.yaml:/etc/loki/local-config.yaml:ro
+      - loki-data:/loki
+
+  promtail:
+    image: grafana/promtail:3.4.2
+    command: -config.file=/etc/promtail/promtail-config.yaml
+    volumes:
+      - ./monitoring/promtail/promtail-config.yaml:/etc/promtail/promtail-config.yaml:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      - loki
+
+  # ------------------------------------------------------------------ edge
+  gateway:
+    <<: *ehim-service
+    build:
+      context: .
+      dockerfile: docker/service.Dockerfile
+      args:
+        SERVICE: api-gateway
+    environment:
+      IDENTITY_SERVICE_URL: http://identity-service:3002
+      MEMBER_SERVICE_URL: http://member-service:3003
+      PROVIDER_SERVICE_URL: http://provider-service:3004
+      PRODUCT_SERVICE_URL: http://product-service:3005
+      QUOTE_SERVICE_URL: http://quote-service:3006
+      COVERAGE_SERVICE_URL: http://coverage-service:3007
+      CLAIMS_SERVICE_URL: http://claims-service:3008
+      PAYMENTS_SERVICE_URL: http://payments-service:3009
+      FINANCE_SERVICE_URL: http://finance-service:3010
+      AGENT_SERVICE_URL: http://agent-service:3011
+    ports:
+      - '3001:3001'
+    depends_on:
+      - identity-service
+      - member-service
+      - provider-service
+      - product-service
+      - quote-service
+      - coverage-service
+      - claims-service
+      - payments-service
+      - finance-service
+      - agent-service
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        # Browser-reachable origins for the authorized Socket.IO endpoints.
+        # In compose the services are not published to the host; expose the
+        # ports you need or set these to your deployed hostnames.
+        VITE_CLAIMS_SERVICE_URL: ${VITE_CLAIMS_SERVICE_URL:-http://localhost:3008}
+        VITE_MEMBER_SERVICE_URL: ${VITE_MEMBER_SERVICE_URL:-http://localhost:3003}
+    ports:
+      - '8080:80'
+    depends_on:
+      - gateway
+
+  # ------------------------------------------------------------- domain svcs
+  identity-service:
+    <<: *ehim-service
+    build:
+      context: .
+      dockerfile: docker/service.Dockerfile
+      args:
+        SERVICE: identity-service
+    environment:
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      - redis
+
+  member-service:
+    <<: *ehim-service
+    build:
+      context: .
+      dockerfile: docker/service.Dockerfile
+      args:
+        SERVICE: member-service
+    environment:
+      KAFKA_BROKERS: kafka:9092
+    depends_on:
+      - kafka
+
+  provider-service:
+    <<: *ehim-service
+    build:
+      context: .
+      dockerfile: docker/service.Dockerfile
+      args:
+        SERVICE: provider-service
+
+  product-service:
+    <<: *ehim-service
+    build:
+      context: .
+      dockerfile: docker/service.Dockerfile
+      args:
+        SERVICE: product-service
+    environment:
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      - redis
+
+  quote-service:
+    <<: *ehim-service
+    build:
+      context: .
+      dockerfile: docker/service.Dockerfile
+      args:
+        SERVICE: quote-service
+    environment:
+      MEMBER_SERVICE_URL: http://member-service:3003
+      PRODUCT_SERVICE_URL: http://product-service:3005
+      AGENT_SERVICE_URL: http://agent-service:3011
+
+  coverage-service:
+    <<: *ehim-service
+    build:
+      context: .
+      dockerfile: docker/service.Dockerfile
+      args:
+        SERVICE: coverage-service
+    environment:
+      MEMBER_SERVICE_URL: http://member-service:3003
+      QUOTE_SERVICE_URL: http://quote-service:3006
+      CLAIMS_SERVICE_URL: http://claims-service:3008
+      KAFKA_BROKERS: kafka:9092
+    depends_on:
+      - kafka
+
+  claims-service:
+    <<: *ehim-service
+    build:
+      context: .
+      dockerfile: docker/service.Dockerfile
+      args:
+        SERVICE: claims-service
+    environment:
+      MEMBER_SERVICE_URL: http://member-service:3003
+      PROVIDER_SERVICE_URL: http://provider-service:3004
+      PRODUCT_SERVICE_URL: http://product-service:3005
+      COVERAGE_SERVICE_URL: http://coverage-service:3007
+      KAFKA_BROKERS: kafka:9092
+    depends_on:
+      - kafka
+
+  payments-service:
+    <<: *ehim-service
+    build:
+      context: .
+      dockerfile: docker/service.Dockerfile
+      args:
+        SERVICE: payments-service
+    environment:
+      COVERAGE_SERVICE_URL: http://coverage-service:3007
+
+  finance-service:
+    <<: *ehim-service
+    build:
+      context: .
+      dockerfile: docker/service.Dockerfile
+      args:
+        SERVICE: finance-service
+    environment:
+      AGENT_SERVICE_URL: http://agent-service:3011
+      KAFKA_BROKERS: kafka:9092
+    depends_on:
+      - kafka
+
+  agent-service:
+    <<: *ehim-service
+    build:
+      context: .
+      dockerfile: docker/service.Dockerfile
+      args:
+        SERVICE: agent-service
+    environment:
+      MEMBER_SERVICE_URL: http://member-service:3003
+
+volumes:
+  redis-data:
+  prometheus-data:
+  grafana-data:
+  loki-data:

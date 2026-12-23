@@ -1,0 +1,23 @@
+# Dependencies, build output, local env and test artifacts must never enter
+# an image. .env files are injected at runtime via compose/k8s secrets.
+node_modules
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+!.env.example
+.git
+.github
+# NOTE: do not use **/coverage — apps/web/src/features/coverage is source.
+coverage
+apps/*/coverage
+services/*/coverage
+packages/*/coverage
+data
+**/data
+docs/_*
+*.log
+monitoring/grafana-data
+monitoring/prometheus-data
+.DS_Store
+Thumbs.db

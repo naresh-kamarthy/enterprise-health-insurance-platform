@@ -1,0 +1,52 @@
+# syntax=docker/dockerfile:1
+#
+# Builds the Vite SPA and serves it with nginx. /api/* is reverse-proxied to
+# the api-gateway so the browser only ever talks to one origin.
+#
+# Realtime sockets (claims/member) connect directly to their service origins;
+# pass VITE_CLAIMS_SERVICE_URL / VITE_MEMBER_SERVICE_URL as build args when
+# those endpoints are reachable from the browser (see docs/deployment.md).
+
+ARG NODE_VERSION=26
+
+FROM node:${NODE_VERSION}-alpine AS deps
+WORKDIR /app
+
+COPY package.json package-lock.json ./
+COPY apps/web/package.json apps/web/
+COPY services/agent-service/package.json services/agent-service/
+COPY services/api-gateway/package.json services/api-gateway/
+COPY services/claims-service/package.json services/claims-service/
+COPY services/coverage-service/package.json services/coverage-service/
+COPY services/finance-service/package.json services/finance-service/
+COPY services/identity-service/package.json services/identity-service/
+COPY services/member-service/package.json services/member-service/
+COPY services/payments-service/package.json services/payments-service/
+COPY services/product-service/package.json services/product-service/
+COPY services/provider-service/package.json services/provider-service/
+COPY services/quote-service/package.json services/quote-service/
+COPY packages/contracts/package.json packages/contracts/
+COPY packages/eventing/package.json packages/eventing/
+COPY packages/observability/package.json packages/observability/
+COPY packages/security/package.json packages/security/
+
+RUN npm ci
+
+FROM node:${NODE_VERSION}-alpine AS build
+WORKDIR /app
+
+ARG VITE_CLAIMS_SERVICE_URL
+ARG VITE_MEMBER_SERVICE_URL
+ENV VITE_CLAIMS_SERVICE_URL=${VITE_CLAIMS_SERVICE_URL} \
+    VITE_MEMBER_SERVICE_URL=${VITE_MEMBER_SERVICE_URL}
+
+COPY --from=deps /app ./
+COPY . .
+
+RUN npm run build:packages && npm run build -w @ehim/web
+
+FROM nginx:1.27-alpine AS runtime
+COPY apps/web/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=build /app/apps/web/dist /usr/share/nginx/html
+
+EXPOSE 80

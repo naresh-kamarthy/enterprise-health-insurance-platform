@@ -1,0 +1,38 @@
+{
+  "name": "enterprise-health-insurance-platform",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "services/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "packageManager": "npm@12.2.0",
+  "scripts": {
+    "dev": "npm run build:packages && concurrently --kill-others --names web,gateway,identity,member,provider,product,quote,coverage,payments,finance,agent,claims \"npm --workspace @ehim/web run dev\" \"npm --workspace @ehim/api-gateway run dev\" \"npm --workspace @ehim/identity-service run dev\" \"npm --workspace @ehim/member-service run dev\" \"npm --workspace @ehim/provider-service run dev\" \"npm --workspace @ehim/product-service run dev\" \"npm --workspace @ehim/quote-service run dev\" \"npm --workspace @ehim/coverage-service run dev\" \"npm --workspace @ehim/payments-service run dev\" \"npm --workspace @ehim/finance-service run dev\" \"npm --workspace @ehim/agent-service run dev\" \"npm --workspace @ehim/claims-service run dev\"",
+    "dev:web": "npm run build:packages && npm --workspace @ehim/web run dev",
+    "dev:gateway": "npm run build:packages && npm --workspace @ehim/api-gateway run dev",
+    "dev:identity": "npm run build:packages && npm --workspace @ehim/identity-service run dev",
+    "dev:member": "npm run build:packages && npm --workspace @ehim/member-service run dev",
+    "dev:provider": "npm run build:packages && npm --workspace @ehim/provider-service run dev",
+    "dev:product": "npm run build:packages && npm --workspace @ehim/product-service run dev",
+    "dev:quote": "npm run build:packages && npm --workspace @ehim/quote-service run dev",
+    "dev:coverage": "npm run build:packages && npm --workspace @ehim/coverage-service run dev",
+    "dev:claims": "npm run build:packages && npm --workspace @ehim/claims-service run dev",
+    "dev:payments": "npm run build:packages && npm --workspace @ehim/payments-service run dev",
+    "dev:finance": "npm run build:packages && npm --workspace @ehim/finance-service run dev",
+    "dev:agent": "npm run build:packages && npm --workspace @ehim/agent-service run dev",
+    "build:packages": "npm --workspace @ehim/contracts run build && npm --workspace @ehim/eventing run build && npm --workspace @ehim/observability run build && npm --workspace @ehim/security run build",
+    "build": "npm run build:packages && npm --workspaces --if-present run build",
+    "test": "npm run build:packages && npm --workspaces --if-present run test",
+    "test:coverage": "npm run build:packages && npm --workspaces --if-present run test -- --coverage",
+    "typecheck": "npm run build:packages && npm --workspaces --if-present run typecheck",
+    "lint": "npm --workspaces --if-present run lint"
+  },
+  "devDependencies": {
+    "concurrently": "10.1.0"
+  }
+}

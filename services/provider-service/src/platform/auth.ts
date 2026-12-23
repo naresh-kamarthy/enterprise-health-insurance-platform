@@ -1,0 +1,101 @@
+import type { NextFunction, Request, Response } from 'express'
+import { jwtVerify } from 'jose'
+import type { PlatformRole, Principal } from '@ehim/contracts'
+import { env } from '../config/env.ts'
+
+const secret = new TextEncoder().encode(env.JWT_ACCESS_SECRET)
+
+export type AuthenticatedRequest = Request & { principal?: Principal }
+
+async function verifyAccessToken(token: string): Promise<Principal | null> {
+  try {
+    const { payload } = await jwtVerify(token, secret, {
+      issuer: 'ehim-api',
+      audience: 'ehim-web',
+    })
+
+    if (!payload.sub || typeof payload.sub !== 'string') return null
+    if (!Array.isArray(payload.roles) || !payload.roles.every((role) => typeof role === 'string')) {
+      return null
+    }
+
+    return {
+      subject: payload.sub,
+      roles: payload.roles as Principal['roles'],
+      displayName: typeof payload.displayName === 'string' ? payload.displayName : payload.sub,
+      ...(typeof payload.email === 'string' ? { email: payload.email } : {}),
+      ...(payload.accountStatus === 'INVITED' ||
+      payload.accountStatus === 'PENDING' ||
+      payload.accountStatus === 'ACTIVE' ||
+      payload.accountStatus === 'REJECTED'
+        ? { accountStatus: payload.accountStatus }
+        : {}),
+    }
+  } catch {
+    return null
+  }
+}
+
+// Self-registered policyholders stay restricted until admin approval.
+const PENDING_ALLOWED: Array<{ method: string; path: RegExp }> = []
+
+function isPendingPolicyholder(principal: Principal) {
+  return (
+    (principal.accountStatus === 'INVITED' ||
+      principal.accountStatus === 'PENDING' ||
+      principal.accountStatus === 'REJECTED') &&
+    principal.roles.includes('POLICYHOLDER')
+  )
+}
+
+function isAllowedWhilePending(request: AuthenticatedRequest) {
+  const path = request.originalUrl.split('?')[0] ?? ''
+  return PENDING_ALLOWED.some((rule) => rule.method === request.method && rule.path.test(path))
+}
+
+export async function requireAuth(request: AuthenticatedRequest, response: Response, next: NextFunction) {
+  const header = request.headers.authorization
+  const token = header?.startsWith('Bearer ') ? header.slice('Bearer '.length) : null
+
+  if (!token) {
+    response.status(401).json({ error: { code: 'AUTHENTICATION_REQUIRED', message: 'Authentication is required' } })
+    return
+  }
+
+  const principal = await verifyAccessToken(token)
+  if (!principal) {
+    response.status(401).json({ error: { code: 'INVALID_ACCESS_TOKEN', message: 'Access token is invalid or expired' } })
+    return
+  }
+
+  request.principal = principal
+
+  if (isPendingPolicyholder(principal) && !isAllowedWhilePending(request)) {
+    response.status(403).json({
+      error: {
+        code: 'ACCOUNT_NOT_APPROVED',
+        message: 'Your account is pending verification and approval. Some features are unavailable.',
+      },
+    })
+    return
+  }
+
+  next()
+}
+
+export function requireRole(...roles: PlatformRole[]) {
+  return (request: AuthenticatedRequest, response: Response, next: NextFunction) => {
+    if (!request.principal) {
+      response.status(401).json({ error: { code: 'AUTHENTICATION_REQUIRED', message: 'Authentication is required' } })
+      return
+    }
+
+    const allowed = request.principal.roles.some((role) => roles.includes(role))
+    if (!allowed) {
+      response.status(403).json({ error: { code: 'FORBIDDEN', message: 'Insufficient role for this operation' } })
+      return
+    }
+
+    next()
+  }
+}

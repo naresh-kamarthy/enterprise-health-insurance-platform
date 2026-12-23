@@ -1,0 +1,5 @@
+{{- range .Values.services }}
+{{- $svc := . }}
+{{ include "ehim.deployment" (dict "root" $ "Release" $.Release "Values" $.Values "name" $svc.name "image" $svc.image "port" $svc.port "replicas" $svc.replicas "env" (default dict $svc.env) "resources" $svc.resources "tlsCertPath" (default "" $svc.tlsCertPath) "tlsKeyPath" (default "" $svc.tlsKeyPath)) }}
+---
+{{- end }}

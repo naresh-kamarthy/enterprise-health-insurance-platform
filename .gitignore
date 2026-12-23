@@ -1,0 +1,42 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+**/dist/
+*.tsbuildinfo
+.vite/
+
+# Test coverage output — anchored to workspace package roots on purpose:
+# apps/web/src/features/coverage is SOURCE and must stay tracked.
+apps/*/coverage/
+services/*/coverage/
+packages/*/coverage/
+
+# Environment & secrets — never commit real credentials
+.env
+.env.*
+!.env.example
+
+# Local document storage (claims-service DOCUMENT_STORAGE_DRIVER=local
+# writes ./data/documents relative to the service directory)
+/data/
+services/*/data/
+
+# Terraform
+**/.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.log

@@ -1,0 +1,40 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  # Services run on the host (npm run dev:*), not in containers, so scrape
+  # through the host gateway. Each service exposes GET /metrics.
+  - job_name: ehim-services
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+          - host.docker.internal:3001 # api-gateway
+          - host.docker.internal:3002 # identity
+          - host.docker.internal:3003 # member
+          - host.docker.internal:3004 # provider
+          - host.docker.internal:3005 # product
+          - host.docker.internal:3006 # quote
+          - host.docker.internal:3007 # coverage
+          - host.docker.internal:3008 # claims
+          - host.docker.internal:3009 # payments
+          - host.docker.internal:3010 # finance
+          - host.docker.internal:3011 # agent
+
+  # Same services when running containerized via docker compose — the
+  # compose DNS names resolve inside the compose network.
+  - job_name: ehim-services-compose
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+          - api-gateway:3001
+          - identity-service:3002
+          - member-service:3003
+          - provider-service:3004
+          - product-service:3005
+          - quote-service:3006
+          - coverage-service:3007
+          - claims-service:3008
+          - payments-service:3009
+          - finance-service:3010
+          - agent-service:3011

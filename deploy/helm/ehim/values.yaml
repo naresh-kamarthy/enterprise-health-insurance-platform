@@ -1,0 +1,225 @@
+# ehim — Enterprise Health Insurance Platform
+#
+# Deploy with:
+#   helm install ehim deploy/helm/ehim \
+#     --set secrets.MONGODB_URI=... --set secrets.JWT_ACCESS_SECRET=... \
+#     --set secrets.FIELD_ENCRYPTION_KEY=...
+#
+# For production, prefer sealing secrets.MONGODB_URI / JWT_ACCESS_SECRET /
+# FIELD_ENCRYPTION_KEY via an external secrets operator and leaving the
+# placeholders empty — the chart renders a Secret only for non-empty values.
+
+global:
+  # Prefix for image references, e.g. 123456789.dkr.ecr.ap-south-1.amazonaws.com
+  imageRegistry: ""
+  imagePullPolicy: IfNotPresent
+  # Public hostname the ingress serves (web SPA + /api gateway proxy).
+  domain: ehim.example.com
+  # Cluster issuer for the TLS certificate (cert-manager). Empty disables
+  # cert-manager integration — terminate TLS at the ALB/ingress instead.
+  clusterIssuer: ""
+  clusterIssuerEmail: ""
+  nodeSelector: {}
+  tolerations: []
+
+# Non-secret shared configuration rendered into a ConfigMap.
+config:
+  NODE_ENV: production
+  LOG_LEVEL: info
+  WEB_ORIGIN: https://ehim.example.com
+  AUTH_COOKIE_SECURE: "true"
+  # Managed services reachable from the cluster. Override per environment.
+  KAFKA_BROKERS: kafka:9092
+  REDIS_URL: redis://redis:6379
+  OTEL_EXPORTER_OTLP_ENDPOINT: ""
+  # S3-compatible document storage for claims-service.
+  DOCUMENT_STORAGE_DRIVER: s3
+  S3_BUCKET: ""
+  S3_REGION: ap-south-1
+
+# Secret values rendered into a Kubernetes Secret. In real deployments inject
+# these from AWS Secrets Manager / Vault via an external secrets operator
+# instead of --set flags (they would land in shell history).
+secrets:
+  MONGODB_URI: ""
+  MONGODB_DB_NAME: ehim
+  JWT_ACCESS_SECRET: ""
+  FIELD_ENCRYPTION_KEY: ""
+  # Optional provider credentials — leave empty to disable.
+  SMTP_URL: ""
+  GEMINI_API_KEY: ""
+  RAZORPAY_KEY_ID: ""
+  RAZORPAY_KEY_SECRET: ""
+  RAZORPAY_WEBHOOK_SECRET: ""
+  S3_ACCESS_KEY_ID: ""
+  S3_SECRET_ACCESS_KEY: ""
+
+# One entry per deployable. image is the repository name under imageRegistry;
+# tag defaults to appVersion. env values may reference config/secrets keys.
+services:
+  - name: api-gateway
+    image: ehim/api-gateway
+    port: 3001
+    replicas: 2
+    resources:
+      requests: { cpu: 100m, memory: 256Mi }
+      limits: { cpu: "1", memory: 512Mi }
+    env:
+      IDENTITY_SERVICE_URL: http://identity-service:3002
+      MEMBER_SERVICE_URL: http://member-service:3003
+      PROVIDER_SERVICE_URL: http://provider-service:3004
+      PRODUCT_SERVICE_URL: http://product-service:3005
+      QUOTE_SERVICE_URL: http://quote-service:3006
+      COVERAGE_SERVICE_URL: http://coverage-service:3007
+      CLAIMS_SERVICE_URL: http://claims-service:3008
+      PAYMENTS_SERVICE_URL: http://payments-service:3009
+      FINANCE_SERVICE_URL: http://finance-service:3010
+      AGENT_SERVICE_URL: http://agent-service:3011
+    # Optional in-process TLS termination; normally left empty because the
+    # ingress terminates TLS.
+    tlsCertPath: ""
+    tlsKeyPath: ""
+
+  - name: identity-service
+    image: ehim/identity-service
+    port: 3002
+    replicas: 2
+    resources:
+      requests: { cpu: 100m, memory: 256Mi }
+      limits: { cpu: "1", memory: 512Mi }
+    env: {}
+
+  - name: member-service
+    image: ehim/member-service
+    port: 3003
+    replicas: 2
+    resources:
+      requests: { cpu: 100m, memory: 256Mi }
+      limits: { cpu: "1", memory: 512Mi }
+    env:
+      KAFKA_BROKERS: kafka:9092
+
+  - name: provider-service
+    image: ehim/provider-service
+    port: 3004
+    replicas: 2
+    resources:
+      requests: { cpu: 100m, memory: 256Mi }
+      limits: { cpu: "1", memory: 512Mi }
+    env: {}
+
+  - name: product-service
+    image: ehim/product-service
+    port: 3005
+    replicas: 2
+    resources:
+      requests: { cpu: 100m, memory: 256Mi }
+      limits: { cpu: "1", memory: 512Mi }
+    env: {}
+
+  - name: quote-service
+    image: ehim/quote-service
+    port: 3006
+    replicas: 2
+    resources:
+      requests: { cpu: 100m, memory: 256Mi }
+      limits: { cpu: "1", memory: 512Mi }
+    env:
+      MEMBER_SERVICE_URL: http://member-service:3003
+      PRODUCT_SERVICE_URL: http://product-service:3005
+      AGENT_SERVICE_URL: http://agent-service:3011
+
+  - name: coverage-service
+    image: ehim/coverage-service
+    port: 3007
+    replicas: 2
+    resources:
+      requests: { cpu: 100m, memory: 256Mi }
+      limits: { cpu: "1", memory: 512Mi }
+    env:
+      MEMBER_SERVICE_URL: http://member-service:3003
+      QUOTE_SERVICE_URL: http://quote-service:3006
+      CLAIMS_SERVICE_URL: http://claims-service:3008
+      KAFKA_BROKERS: kafka:9092
+
+  - name: claims-service
+    image: ehim/claims-service
+    port: 3008
+    replicas: 2
+    resources:
+      requests: { cpu: 150m, memory: 384Mi }
+      limits: { cpu: "1", memory: 768Mi }
+    env:
+      MEMBER_SERVICE_URL: http://member-service:3003
+      PROVIDER_SERVICE_URL: http://provider-service:3004
+      PRODUCT_SERVICE_URL: http://product-service:3005
+      COVERAGE_SERVICE_URL: http://coverage-service:3007
+      KAFKA_BROKERS: kafka:9092
+      DOCUMENT_STORAGE_DRIVER: s3
+
+  - name: payments-service
+    image: ehim/payments-service
+    port: 3009
+    replicas: 2
+    resources:
+      requests: { cpu: 100m, memory: 256Mi }
+      limits: { cpu: "1", memory: 512Mi }
+    env:
+      COVERAGE_SERVICE_URL: http://coverage-service:3007
+
+  - name: finance-service
+    image: ehim/finance-service
+    port: 3010
+    replicas: 2
+    resources:
+      requests: { cpu: 100m, memory: 256Mi }
+      limits: { cpu: "1", memory: 512Mi }
+    env:
+      AGENT_SERVICE_URL: http://agent-service:3011
+      KAFKA_BROKERS: kafka:9092
+
+  - name: agent-service
+    image: ehim/agent-service
+    port: 3011
+    replicas: 2
+    resources:
+      requests: { cpu: 100m, memory: 256Mi }
+      limits: { cpu: "1", memory: 512Mi }
+    env:
+      MEMBER_SERVICE_URL: http://member-service:3003
+
+  # Web SPA (nginx). Realtime sockets need browser-reachable service
+  # origins — set VITE_* build args on the image or expose per-service
+  # ingress hosts; see docs/deployment.md.
+  - name: web
+    image: ehim/web
+    port: 80
+    replicas: 2
+    resources:
+      requests: { cpu: 50m, memory: 128Mi }
+      limits: { cpu: 500m, memory: 256Mi }
+    env: {}
+    ingressPath: /
+    ingressPathType: Prefix
+
+# Ingress for the whole platform. /api and /api/docs go to the gateway;
+# everything else to the web SPA.
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: 10m
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
+    # Socket.IO realtime endpoints are served by domain services directly;
+    # when exposed via ingress they need websocket upgrade support (enabled
+    # by default on the nginx ingress controller).
+  tls:
+    enabled: true
+    secretName: ehim-tls
+
+# Optional AWS Secrets Manager integration: when secretsManagerArn is set,
+# services fetch their env from Secrets Manager at boot via
+# @ehim/security/bootstrap instead of the chart-rendered Secret.
+secretsManager:
+  arn: ""
+  region: ""

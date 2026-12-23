@@ -1,0 +1,6338 @@
+openapi: 3.1.0
+info:
+  title: Enterprise Health Insurance Platform API
+  version: 1.11.0
+  description: >-
+    API gateway surface for the health-insurance microservices platform.
+    The gateway reverse-proxies to the identity, member, provider, product,
+    quote, coverage, claims, payments, finance, and agent services, and serves
+    this documentation at /api/docs.
+paths:
+  /api/v1/auth/register:
+    post:
+      operationId: selfRegister
+      summary: Self-service registration for POLICYHOLDER role only; returns a session
+      description: >-
+        Public endpoint restricted to member-facing roles. Staff roles
+        (agent, underwriter, claims analyst, admin) cannot be
+        self-assigned — they are provisioned via POST /api/v1/admin/users.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SelfRegisterRequest"
+      responses:
+        "200":
+          description: Account created and session issued (refresh cookie set).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenResponse"
+        "400":
+          description: Invalid registration payload or non-self-service role.
+        "409":
+          description: Email already registered.
+        "429":
+          description: Authentication rate limit exceeded.
+  /api/v1/auth/login:
+    post:
+      operationId: login
+      summary: Sign in with credentials; returns an MFA challenge when enrolled
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Access token issued or MFA challenge returned.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginResponse"
+        "401":
+          description: Invalid credentials.
+        "429":
+          description: Authentication rate limit exceeded.
+  /api/v1/auth/mfa/verify-login:
+    post:
+      operationId: verifyMfaLogin
+      summary: Complete sign-in with an MFA challenge token and TOTP code
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MfaLoginVerifyRequest"
+      responses:
+        "200":
+          description: Access token issued and refresh cookie set.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenResponse"
+        "401":
+          description: Invalid MFA challenge or code.
+        "429":
+          description: Authentication rate limit exceeded.
+  /api/v1/auth/refresh:
+    post:
+      operationId: refreshSession
+      summary: Rotate the refresh-token cookie and issue a new access token
+      security:
+        - refreshCookie: []
+      responses:
+        "200":
+          description: New access token issued and refresh cookie rotated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenResponse"
+        "401":
+          description: Refresh token missing, invalid, expired, or reused.
+        "429":
+          description: Authentication rate limit exceeded.
+  /api/v1/auth/logout:
+    post:
+      operationId: logout
+      summary: Revoke the refresh session and clear the refresh cookie
+      security:
+        - refreshCookie: []
+      responses:
+        "204":
+          description: Session revoked.
+        "429":
+          description: Authentication rate limit exceeded.
+  /api/v1/auth/mfa/enroll:
+    post:
+      operationId: enrollMfa
+      summary: Start TOTP MFA enrollment for the authenticated user
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: MFA secret and otpauth URL.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MfaEnrollmentResponse"
+        "401":
+          description: Authentication required.
+  /api/v1/auth/mfa/verify:
+    post:
+      operationId: verifyMfaEnrollment
+      summary: Confirm a TOTP code and enable MFA
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MfaVerifyRequest"
+      responses:
+        "200":
+          description: MFA enabled.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MfaStatusResponse"
+        "401":
+          description: Invalid MFA code or missing enrollment.
+  /api/v1/auth/sessions:
+    get:
+      operationId: listAuthSessions
+      summary: List the authenticated user's active refresh sessions
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Active sessions.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthSessionsResponse"
+        "401":
+          description: Authentication required.
+  /api/v1/auth/sessions/{sessionId}:
+    delete:
+      operationId: revokeAuthSession
+      summary: Revoke one of the authenticated user's sessions by id
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Session revoked.
+        "401":
+          description: Authentication required.
+        "404":
+          description: Session not found or not owned by the caller.
+        "429":
+          description: Authentication rate limit exceeded.
+  /api/v1/members/me:
+    get:
+      operationId: getMyMemberProfile
+      summary: Get or provision the authenticated member's profile
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Member profile.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemberProfile"
+        "401":
+          description: Authentication required.
+        "403":
+          description: Member or dependent role required.
+    patch:
+      operationId: updateMyMemberProfile
+      summary: Update the authenticated member's profile
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateMemberProfileRequest"
+      responses:
+        "200":
+          description: Updated member profile.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemberProfile"
+        "400":
+          description: Invalid profile update.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Member or dependent role required.
+  /api/v1/members/me/events:
+    get:
+      operationId: listMyMemberEvents
+      summary: List platform events relevant to the authenticated member
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Member events, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemberEventsResponse"
+        "400":
+          description: Invalid query parameters.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Member or dependent role required.
+        "404":
+          description: Member profile not found.
+  /api/v1/members/me/dependents:
+    get:
+      operationId: listMyDependents
+      summary: List the authenticated member's active dependents
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Active dependents.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DependentsResponse"
+        "401":
+          description: Authentication required.
+        "403":
+          description: Member or dependent role required.
+    post:
+      operationId: addMyDependent
+      summary: Add a dependent to the authenticated member's profile
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateDependentRequest"
+      responses:
+        "201":
+          description: Dependent created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Dependent"
+        "400":
+          description: Invalid dependent request.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Member or dependent role required.
+  /api/v1/members/me/dependents/{dependentId}:
+    patch:
+      operationId: updateMyDependent
+      summary: Update one of the authenticated member's dependents
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: dependentId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateDependentRequest"
+      responses:
+        "200":
+          description: Updated dependent.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Dependent"
+        "400":
+          description: Invalid dependent update.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Member or dependent role required.
+        "404":
+          description: Dependent not found.
+    delete:
+      operationId: removeMyDependent
+      summary: Remove one of the authenticated member's dependents
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: dependentId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Dependent removed.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Member or dependent role required.
+        "404":
+          description: Dependent not found.
+  /api/v1/auth/me:
+    get:
+      operationId: getCurrentPrincipal
+      summary: Get the authenticated principal and MFA status
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Authenticated principal.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MeResponse"
+        "401":
+          description: Authentication required.
+  /api/v1/admin/audit-events:
+    get:
+      operationId: listAuditEvents
+      summary: List recent authentication audit events for privileged roles
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Audit events.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [events]
+                properties:
+                  events:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AuditEvent"
+        "403":
+          description: Insufficient role.
+  /api/v1/admin/users:
+    get:
+      operationId: listAdminUsers
+      summary: List provisioned user accounts (PLATFORM_ADMIN only)
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: User directory.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUsersResponse"
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+    post:
+      operationId: provisionUser
+      summary: Provision a user account with explicit roles (PLATFORM_ADMIN only)
+      description: >-
+        Creates credentials for any platform role. The temporary password is
+        shared out-of-band; the user should enroll MFA at /account/security.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminCreateUserRequest"
+      responses:
+        "201":
+          description: User created.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user]
+                properties:
+                  user:
+                    $ref: "#/components/schemas/AdminUser"
+                additionalProperties: false
+        "400":
+          description: Invalid user payload.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+        "409":
+          description: Email already registered.
+  /api/v1/admin/ping:
+    get:
+      operationId: adminPing
+      summary: Verify platform-admin authorization
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Admin authorization confirmed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    const: ok
+                additionalProperties: false
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+  /api/v1/providers:
+    get:
+      operationId: listProviders
+      summary: Search the provider directory (ACTIVE providers for members; status filter for staff/admin)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [PENDING, ACTIVE, SUSPENDED, ALL]
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Matching providers.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProvidersResponse"
+        "400":
+          description: Invalid query.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+    post:
+      operationId: createProvider
+      summary: Register a provider organization (starts PENDING; one per account)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateProviderRequest"
+      responses:
+        "201":
+          description: Provider organization created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Provider"
+        "400":
+          description: Invalid provider request.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Provider staff or platform admin role required.
+        "409":
+          description: Provider organization already exists for this account.
+  /api/v1/providers/me:
+    get:
+      operationId: getMyProviderOrganization
+      summary: Get the authenticated provider staff member's organization
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Provider organization.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Provider"
+        "401":
+          description: Authentication required.
+        "403":
+          description: Provider staff or platform admin role required.
+        "404":
+          description: No provider organization for this account.
+  /api/v1/providers/{providerId}:
+    get:
+      operationId: getProvider
+      summary: Get a provider organization by id
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: providerId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Provider organization.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Provider"
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+        "404":
+          description: Provider not found or not visible to this role.
+    patch:
+      operationId: updateProvider
+      summary: Update a provider organization; only platform admins may change status
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: providerId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateProviderRequest"
+      responses:
+        "200":
+          description: Updated provider organization.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Provider"
+        "400":
+          description: Invalid provider update.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Not the owner, or status change requires platform admin.
+        "404":
+          description: Provider not found.
+  /api/v1/products:
+    get:
+      operationId: listProducts
+      summary: List health-plan products (ACTIVE for members; all statuses for underwriters/admins)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [DRAFT, ACTIVE, RETIRED, ALL]
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Matching products.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductsResponse"
+        "400":
+          description: Invalid query.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+    post:
+      operationId: createProduct
+      summary: Create a health-plan product (starts DRAFT unless status given)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateProductRequest"
+      responses:
+        "201":
+          description: Product created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthPlanProduct"
+        "400":
+          description: Invalid product request.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Underwriter or platform admin role required.
+        "409":
+          description: Product code already exists.
+  /api/v1/products/{productId}:
+    get:
+      operationId: getProduct
+      summary: Get a health-plan product by id
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Product.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthPlanProduct"
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+        "404":
+          description: Product not found or not visible to this role.
+    patch:
+      operationId: updateProduct
+      summary: Update a health-plan product (underwriter or platform admin)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateProductRequest"
+      responses:
+        "200":
+          description: Updated product.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthPlanProduct"
+        "400":
+          description: Invalid product update.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+        "404":
+          description: Product not found.
+        "409":
+          description: Product code already exists.
+  /api/v1/products/{productId}/versions:
+    get:
+      operationId: listPlanVersions
+      summary: List plan versions for a product (ACTIVE only for members; all statuses for underwriters/admins)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [DRAFT, ACTIVE, RETIRED, ALL]
+      responses:
+        "200":
+          description: Matching plan versions.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlanVersionsResponse"
+        "400":
+          description: Invalid query.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+        "404":
+          description: Product not found or not visible to this role.
+    post:
+      operationId: createPlanVersion
+      summary: Create a DRAFT plan version with benefit, eligibility, and premium rules
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePlanVersionRequest"
+      responses:
+        "201":
+          description: Plan version created as DRAFT with the next version number.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlanVersion"
+        "400":
+          description: Invalid plan version request.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Underwriter or platform admin role required.
+        "404":
+          description: Product not found.
+  /api/v1/products/{productId}/versions/{versionId}:
+    get:
+      operationId: getPlanVersion
+      summary: Get a plan version by id
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: versionId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Plan version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlanVersion"
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+        "404":
+          description: Plan version not found or not visible to this role.
+    patch:
+      operationId: updatePlanVersion
+      summary: Update a DRAFT plan version (ACTIVE/RETIRED versions are immutable)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: versionId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdatePlanVersionRequest"
+      responses:
+        "200":
+          description: Updated plan version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlanVersion"
+        "400":
+          description: Invalid plan version update.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Underwriter or platform admin role required.
+        "404":
+          description: Plan version not found.
+        "409":
+          description: Plan version is not DRAFT (immutable).
+    delete:
+      operationId: deletePlanVersion
+      summary: Delete a DRAFT plan version
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: versionId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Plan version deleted.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Underwriter or platform admin role required.
+        "404":
+          description: Plan version not found.
+        "409":
+          description: Plan version is not DRAFT (immutable).
+  /api/v1/products/{productId}/versions/{versionId}/status:
+    post:
+      operationId: transitionPlanVersionStatus
+      summary: Transition a plan version (DRAFT→ACTIVE retires other ACTIVE versions; ACTIVE→RETIRED)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: versionId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlanVersionStatusRequest"
+      responses:
+        "200":
+          description: Updated plan version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlanVersion"
+        "400":
+          description: Invalid status transition.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Underwriter or platform admin role required.
+        "404":
+          description: Plan version not found.
+        "409":
+          description: Status transition is not allowed.
+  /api/v1/quotes:
+    get:
+      operationId: listQuotes
+      summary: List the caller's quotes (latest 50)
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The caller's quotes.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuotesResponse"
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+    post:
+      operationId: createQuote
+      summary: Create a premium quote for the caller's member profile and selected dependents
+      description: >-
+        Evaluates plan eligibility rules and computes a deterministic premium
+        in integer paise. Quotes expire after the configured TTL and transition
+        to EXPIRED lazily on read.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateQuoteRequest"
+      responses:
+        "201":
+          description: Quote created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Quote"
+        "400":
+          description: Invalid quote request or unknown member reference.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+        "404":
+          description: Member profile, product, or plan version not found.
+        "409":
+          description: Product or plan version is not currently quotable.
+        "422":
+          description: One or more members fail eligibility rules (issues in error.issues).
+        "502":
+          description: A required downstream service is unavailable.
+  /api/v1/quotes/rate:
+    post:
+      operationId: rateQuote
+      summary: Stateless premium rating for an explicit member list (no quote persisted)
+      description: >-
+        Evaluates plan eligibility rules and computes a deterministic premium
+        in integer paise for the supplied lives. Used by coverage servicing
+        (e.g. renewal preview); nothing is persisted.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RateQuoteRequest"
+      responses:
+        "200":
+          description: Rating result; eligible=false with issues when rules fail.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PremiumRating"
+        "400":
+          description: Invalid rating request.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+        "404":
+          description: Product or plan version not found.
+        "409":
+          description: Product or plan version is not currently ratable.
+        "502":
+          description: A required downstream service is unavailable.
+  /api/v1/quotes/{quoteId}:
+    get:
+      operationId: getQuote
+      summary: Get a quote by id (owner only; foreign quotes return 404)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: quoteId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Quote.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Quote"
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+        "404":
+          description: Quote not found or not owned by the caller.
+  /api/v1/quotes/{quoteId}/accept:
+    post:
+      operationId: acceptQuote
+      summary: Accept a quote (QUOTED→ACCEPTED; idempotent for the owner)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: quoteId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Quote accepted (or already accepted).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Quote"
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+        "404":
+          description: Quote not found or not owned by the caller.
+        "409":
+          description: Quote is expired, withdrawn, or awaiting/declined by underwriting.
+  /api/v1/underwriting/cases:
+    get:
+      operationId: listUnderwritingCases
+      summary: List underwriting cases (UNDERWRITER read, PLATFORM_ADMIN)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [PENDING, UNDER_REVIEW, APPROVED, DECLINED]
+        - name: assignedToMe
+          in: query
+          schema:
+            type: string
+            enum: ["true", "false"]
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        "200":
+          description: Underwriting cases.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnderwritingCasesResponse"
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+  /api/v1/underwriting/cases/{caseId}:
+    get:
+      operationId: getUnderwritingCase
+      summary: Get an underwriting case with its quote snapshot
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: caseId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Underwriting case.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnderwritingCase"
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+        "404":
+          description: Case not found.
+  /api/v1/underwriting/cases/{caseId}/start:
+    post:
+      operationId: startUnderwritingReview
+      summary: Claim a PENDING case for review (PENDING→UNDER_REVIEW, assigns caller)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: caseId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Case under review.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnderwritingCase"
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+        "404":
+          description: Case not found.
+        "409":
+          description: Case is not awaiting review.
+  /api/v1/underwriting/cases/{caseId}/decision:
+    post:
+      operationId: decideUnderwritingCase
+      summary: Record an approve/decline decision (UNDER_REVIEW only; rationale required)
+      description: >-
+        APPROVED unblocks quote acceptance and coverage enrollment; DECLINED
+        permanently blocks enrollment for that quote. The decision and the
+        quote's underwritingStatus update commit in one MongoDB transaction.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: caseId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UnderwritingDecisionRequest"
+      responses:
+        "200":
+          description: Decided case.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnderwritingCase"
+        "400":
+          description: Invalid decision payload.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+        "404":
+          description: Case not found.
+        "409":
+          description: Case is not under review.
+  /api/v1/coverage/enrollments:
+    post:
+      operationId: createEnrollment
+      summary: Bind an accepted quote into an ACTIVE coverage (idempotent via Idempotency-Key)
+      description: >-
+        Verifies quote ownership, accepts the quote downstream, then persists
+        the coverage and a coverage.enrollment.activated outbox event in one
+        MongoDB transaction. Replays with the same Idempotency-Key return the
+        original coverage; a different key for the same quote returns 409.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 8
+            maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateEnrollmentRequest"
+      responses:
+        "201":
+          description: Coverage created and activated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Coverage"
+        "200":
+          description: Idempotent replay — the original coverage is returned.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Coverage"
+        "400":
+          description: Missing/invalid Idempotency-Key or invalid enrollment request.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+        "404":
+          description: Member profile or quote not found.
+        "409":
+          description: Quote not acceptable or coverage already exists for the quote.
+        "502":
+          description: A required downstream service is unavailable.
+  /api/v1/coverage/me:
+    get:
+      operationId: listMyCoverages
+      summary: List the caller's coverages (latest 50)
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The caller's coverages.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoveragesResponse"
+        "401":
+          description: Authentication required.
+  /api/v1/coverage/eligibility:
+    get:
+      operationId: checkCoverageEligibility
+      summary: Check ACTIVE coverage for a member (self for members; memberId for staff)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: productId
+          in: query
+          schema:
+            type: string
+        - name: memberId
+          in: query
+          description: Member profile id; required for staff roles, must match own profile for members.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Eligibility result with matching ACTIVE coverages.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoverageEligibilityResponse"
+        "400":
+          description: Invalid query or memberId required for this role.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Member may only query their own coverage.
+        "404":
+          description: Member profile not found.
+        "502":
+          description: A required downstream service is unavailable.
+  /api/v1/coverage/renewals/due:
+    get:
+      operationId: listDueRenewals
+      summary: List ACTIVE coverages ending within N days (staff notice feed)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: withinDays
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 365
+            default: 60
+      responses:
+        "200":
+          description: Coverages due for renewal.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoveragesResponse"
+        "400":
+          description: Invalid query.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Staff role required.
+  /api/v1/coverage/renewal-notices:
+    get:
+      operationId: listMyRenewalNotices
+      summary: List the authenticated member's in-app renewal notices
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: unreadOnly
+          in: query
+          schema:
+            type: string
+            enum: ["true", "false"]
+            default: "false"
+      responses:
+        "200":
+          description: The member's renewal notices.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RenewalNoticesResponse"
+        "401":
+          description: Authentication required.
+        "403":
+          description: Policyholder role required.
+  /api/v1/coverage/renewal-notices/{noticeId}/read:
+    post:
+      operationId: markRenewalNoticeRead
+      summary: Mark an owned renewal notice as read
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: noticeId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The renewal notice with its read timestamp.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [notice]
+                properties:
+                  notice:
+                    $ref: "#/components/schemas/RenewalNotice"
+                additionalProperties: false
+        "401":
+          description: Authentication required.
+        "404":
+          description: Notice not found or not owned by this member.
+  /api/v1/coverage/{coverageId}/renewal-preview:
+    get:
+      operationId: getRenewalPreview
+      summary: Preview a coverage renewal with re-rated premium and contiguous term dates
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: coverageId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Renewal preview.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RenewalPreviewResponse"
+        "401":
+          description: Authentication required.
+        "404":
+          description: Coverage not found or not visible to this caller.
+        "502":
+          description: A required downstream service is unavailable.
+  /api/v1/coverage/{coverageId}/renew:
+    post:
+      operationId: renewCoverage
+      summary: Accept a renewal — creates the successor coverage and closes the prior term
+      description: >-
+        Re-rates the covered members against the latest ACTIVE plan version,
+        then in one MongoDB transaction creates the successor coverage, marks
+        the prior coverage RENEWED, and writes a coverage.renewal.completed
+        outbox event. Idempotent via Idempotency-Key; renewing an already
+        renewed coverage returns its successor.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: coverageId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 8
+            maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RenewCoverageRequest"
+      responses:
+        "201":
+          description: Renewal coverage created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Coverage"
+        "200":
+          description: Idempotent replay — the successor coverage is returned.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Coverage"
+        "400":
+          description: Missing/invalid Idempotency-Key or invalid request.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+        "404":
+          description: Coverage not found.
+        "409":
+          description: Coverage cannot be renewed (state or closed renewal window).
+        "422":
+          description: Re-rating found ineligible members (issues in error.issues).
+        "502":
+          description: A required downstream service is unavailable.
+  /api/v1/coverage/{coverageId}/cancel:
+    post:
+      operationId: cancelCoverage
+      summary: Cancel an ACTIVE coverage (owner roles; emits coverage.policy.cancelled)
+      description: >-
+        Transitions an ACTIVE coverage to CANCELLED, recording the
+        cancellation timestamp and optional reason, and writes a
+        coverage.policy.cancelled outbox event in the same transaction.
+        Coverages past their end date are not cancellable.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: coverageId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CancelCoverageRequest"
+      responses:
+        "200":
+          description: Cancelled coverage.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Coverage"
+        "400":
+          description: Invalid cancellation request.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role or not the coverage owner.
+        "404":
+          description: Coverage not found or not visible to this caller.
+        "409":
+          description: Coverage cannot be cancelled in its current state.
+  /api/v1/coverage/{coverageId}/reinstate:
+    post:
+      operationId: reinstateCoverage
+      summary: Reinstate a CANCELLED coverage within the grace window
+      description: >-
+        Restores a CANCELLED coverage to ACTIVE while it is still within the
+        configured renewal grace window (RENEWAL_GRACE_DAYS) of the
+        cancellation timestamp and before the coverage end date. Clears the
+        cancellation fields and emits coverage.policy.reinstated.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: coverageId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReinstateCoverageRequest"
+      responses:
+        "200":
+          description: Reinstated coverage.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Coverage"
+        "400":
+          description: Invalid reinstatement request.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role or not the coverage owner.
+        "404":
+          description: Coverage not found or not visible to this caller.
+        "409":
+          description: >-
+            Coverage cannot be reinstated, or the reinstatement window has
+            closed (REINSTATEMENT_WINDOW_CLOSED).
+  /api/v1/coverage/{coverageId}:
+    get:
+      operationId: getCoverage
+      summary: Get a coverage by id (owner or staff roles; foreign coverages return 404)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: coverageId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Coverage.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Coverage"
+        "401":
+          description: Authentication required.
+        "404":
+          description: Coverage not found or not visible to this caller.
+  /api/v1/prior-authorizations:
+    post:
+      operationId: submitPriorAuthorization
+      summary: Submit a prior-authorization request against member coverage (idempotent via Idempotency-Key)
+      description: >-
+        Verifies the caller's role, resolves provider-staff organization
+        scope, validates the referenced coverage is ACTIVE and the service
+        date falls inside the coverage period, rejects duplicate open
+        requests for the same member/coverage/procedure/service date, then
+        persists the request and a claims.prior_authorization.submitted
+        outbox event in one MongoDB transaction. Replays with the same
+        Idempotency-Key return the original request.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 8
+            maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePriorAuthorizationRequest"
+      responses:
+        "201":
+          description: Prior authorization submitted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PriorAuthorization"
+        "200":
+          description: Idempotent replay — the original request is returned.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PriorAuthorization"
+        "400":
+          description: Missing/invalid Idempotency-Key or invalid request.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+        "404":
+          description: Coverage or provider organization not found.
+        "409":
+          description: Coverage not active or duplicate open request.
+        "422":
+          description: Service date outside the coverage period.
+        "502":
+          description: A required downstream service is unavailable.
+    get:
+      operationId: listPriorAuthorizations
+      summary: List prior authorizations (own for members; filtered queues for staff)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: memberId
+          in: query
+          schema:
+            type: string
+        - name: providerId
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/PriorAuthorizationStatus"
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Prior authorizations visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PriorAuthorizationsResponse"
+        "401":
+          description: Authentication required.
+  /api/v1/prior-authorizations/{priorAuthorizationId}:
+    get:
+      operationId: getPriorAuthorization
+      summary: Get a prior authorization by id (submitter, owning provider org, or staff roles)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: priorAuthorizationId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Prior authorization.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PriorAuthorization"
+        "401":
+          description: Authentication required.
+        "404":
+          description: Prior authorization not found or not visible to this caller.
+  /api/v1/prior-authorizations/{priorAuthorizationId}/review/start:
+    post:
+      operationId: startPriorAuthorizationReview
+      summary: Move a submitted prior authorization into UNDER_REVIEW (claims examiner roles)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: priorAuthorizationId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Prior authorization is now UNDER_REVIEW.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PriorAuthorization"
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role, or the caller submitted this request (separation of duties).
+        "404":
+          description: Prior authorization not found.
+        "409":
+          description: The request is not in SUBMITTED state.
+  /api/v1/prior-authorizations/{priorAuthorizationId}/decision:
+    post:
+      operationId: decidePriorAuthorization
+      summary: Record an APPROVED or DENIED decision with rationale (claims examiner roles)
+      description: >-
+        Requires the request to be UNDER_REVIEW. Enforces separation of
+        duties (the submitter cannot decide), caps the approved amount at
+        the requested amount, applies the examiner approval limit
+        (CLAIMS_APPROVAL_LIMIT_PAISE, PLATFORM_ADMIN exempt), and checks the
+        approved amount against the plan version sum insured via
+        product-service. Writes a claims.prior_authorization.decided outbox
+        event atomically with the status transition.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: priorAuthorizationId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PriorAuthorizationDecisionRequest"
+      responses:
+        "200":
+          description: Decision recorded.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PriorAuthorization"
+        "400":
+          description: Invalid decision payload.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role, separation of duties, or approval limit exceeded.
+        "404":
+          description: Prior authorization not found.
+        "409":
+          description: The request is not UNDER_REVIEW.
+        "422":
+          description: Approved amount exceeds the requested amount or the plan sum insured.
+        "502":
+          description: A required downstream service is unavailable.
+  /api/v1/claims:
+    post:
+      operationId: registerClaim
+      summary: Register a medical claim against member coverage (idempotent via Idempotency-Key)
+      description: >-
+        Verifies the caller's role, resolves provider-staff organization
+        scope, validates the referenced coverage is ACTIVE and service dates
+        fall inside the coverage period, optionally links an existing prior
+        authorization for the same member and coverage, rejects duplicate
+        open claims, then persists the claim and a claims.claim.received
+        outbox event in one MongoDB transaction. Replays with the same
+        Idempotency-Key return the original claim.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 8
+            maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateClaimRequest"
+      responses:
+        "201":
+          description: Claim registered.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Claim"
+        "200":
+          description: Idempotent replay — the original claim is returned.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Claim"
+        "400":
+          description: Missing/invalid Idempotency-Key, invalid request, or inverted service date range.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+        "404":
+          description: Coverage, provider organization, or prior authorization not found.
+        "409":
+          description: Coverage not active or duplicate open claim.
+        "422":
+          description: Service dates outside the coverage period or prior authorization mismatch.
+        "502":
+          description: A required downstream service is unavailable.
+    get:
+      operationId: listClaims
+      summary: List claims (own for members; filtered queues for staff)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: memberId
+          in: query
+          schema:
+            type: string
+        - name: providerId
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/ClaimStatus"
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Claims visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClaimsResponse"
+        "401":
+          description: Authentication required.
+  /api/v1/claims/{claimId}:
+    get:
+      operationId: getClaim
+      summary: Get a claim by id (submitter, owning provider org, or staff roles)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: claimId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Claim.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Claim"
+        "401":
+          description: Authentication required.
+        "404":
+          description: Claim not found or not visible to this caller.
+  /api/v1/claims/{claimId}/review/start:
+    post:
+      operationId: startClaimReview
+      summary: Move a received claim into UNDER_REVIEW (claims examiner roles)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: claimId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Claim is now UNDER_REVIEW.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Claim"
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role, or the caller submitted this claim (separation of duties).
+        "404":
+          description: Claim not found.
+        "409":
+          description: The claim is not in RECEIVED state.
+  /api/v1/claims/{claimId}/decision:
+    post:
+      operationId: decideClaim
+      summary: Record an APPROVED, PARTIALLY_APPROVED, or DENIED decision with rationale
+      description: >-
+        Requires the claim to be UNDER_REVIEW. APPROVED settles the full
+        claimed amount; PARTIALLY_APPROVED requires approvedAmountPaise
+        below the claimed amount; DENIED clears the approved amount.
+        Enforces separation of duties, the examiner approval limit
+        (CLAIMS_APPROVAL_LIMIT_PAISE, PLATFORM_ADMIN exempt), and the plan
+        version sum insured via product-service. Writes a
+        claims.claim.decided outbox event atomically with the transition.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: claimId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClaimDecisionRequest"
+      responses:
+        "200":
+          description: Decision recorded.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Claim"
+        "400":
+          description: Invalid decision payload.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role, separation of duties, or approval limit exceeded.
+        "404":
+          description: Claim not found.
+        "409":
+          description: The claim is not UNDER_REVIEW.
+        "422":
+          description: Approved amount inconsistent with the decision or above the plan sum insured.
+        "502":
+          description: A required downstream service is unavailable.
+  /api/v1/review/queue:
+    get:
+      operationId: getReviewQueue
+      summary: List prior authorizations and claims awaiting or in review (examiner roles)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Open review items across both intake types.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewQueueResponse"
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+  /api/v1/documents:
+    post:
+      operationId: uploadDocument
+      summary: Upload claim/prior-authorization evidence (idempotent via Idempotency-Key)
+      description: >-
+        Accepts a base64-encoded file (PDF, JPEG, or PNG up to the configured
+        size limit), verifies magic bytes match the declared content type,
+        stores bytes in private storage, runs the configured scan seam, and
+        records metadata plus a claims.document.uploaded outbox event in one
+        MongoDB transaction. Replays with the same Idempotency-Key return the
+        original document; identical content on the same subject is deduplicated.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 8
+            maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UploadDocumentRequest"
+      responses:
+        "201":
+          description: Document stored and scanned.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlatformDocument"
+        "200":
+          description: Idempotent replay or duplicate content — the existing document is returned.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlatformDocument"
+        "400":
+          description: Missing/invalid Idempotency-Key or invalid upload request.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+        "404":
+          description: Subject claim or prior authorization not found or not visible.
+        "409":
+          description: Duplicate submission.
+        "413":
+          description: File exceeds the maximum upload size.
+        "415":
+          description: Unsupported file type.
+        "422":
+          description: File content does not match the declared type.
+        "502":
+          description: A required downstream service is unavailable.
+    get:
+      operationId: listSubjectDocuments
+      summary: List documents attached to a claim or prior authorization
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: subjectType
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/DocumentSubjectType"
+        - name: subjectId
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Documents for the subject, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocumentsResponse"
+        "401":
+          description: Authentication required.
+        "404":
+          description: Subject not found or not visible to this caller.
+  /api/v1/documents/{documentId}:
+    get:
+      operationId: getDocument
+      summary: Get document metadata (storage key is never exposed)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: documentId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Document metadata.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlatformDocument"
+        "401":
+          description: Authentication required.
+        "404":
+          description: Document not found or not visible to this caller.
+  /api/v1/documents/{documentId}/content:
+    get:
+      operationId: downloadDocumentContent
+      summary: Download document bytes (CLEAN documents only, attachment disposition)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: documentId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Document bytes.
+          content:
+            application/pdf: {}
+            image/jpeg: {}
+            image/png: {}
+        "401":
+          description: Authentication required.
+        "403":
+          description: Document is quarantined pending scan verification.
+        "404":
+          description: Document not found or not visible to this caller.
+  /api/v1/finance/commission-rules:
+    get:
+      operationId: listCommissionRules
+      summary: List versioned commission rules (platform admin)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: code
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [DRAFT, ACTIVE, RETIRED]
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Commission rules.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommissionRulesResponse"
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+    post:
+      operationId: createCommissionRule
+      summary: Create a new commission rule version (platform admin)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCommissionRuleRequest"
+      responses:
+        "201":
+          description: Created rule (always DRAFT).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rule]
+                properties:
+                  rule:
+                    $ref: "#/components/schemas/CommissionRule"
+                additionalProperties: false
+        "400":
+          description: Validation error or unknown event type.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+  /api/v1/finance/commission-rules/{ruleId}/activate:
+    post:
+      operationId: activateCommissionRule
+      summary: Activate a commission rule version; retires other ACTIVE versions of the same code
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: ruleId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Activated rule.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rule]
+                properties:
+                  rule:
+                    $ref: "#/components/schemas/CommissionRule"
+                additionalProperties: false
+        "404":
+          description: Rule not found.
+        "409":
+          description: Rule is not in an activatable state.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+  /api/v1/finance/commission-rules/{ruleId}/retire:
+    post:
+      operationId: retireCommissionRule
+      summary: Retire an ACTIVE commission rule
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: ruleId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Retired rule.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rule]
+                properties:
+                  rule:
+                    $ref: "#/components/schemas/CommissionRule"
+                additionalProperties: false
+        "404":
+          description: Rule not found.
+        "409":
+          description: Rule is not ACTIVE.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+  /api/v1/finance/commissions:
+    get:
+      operationId: listCommissionLedger
+      summary: List commission ledger entries with source traceability (platform admin sees all; agents see only their own)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: ruleId
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [ACCRUED, PAID, VOID]
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+      responses:
+        "200":
+          description: Commission ledger entries.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommissionsResponse"
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+  /api/v1/finance/reports/{report}:
+    get:
+      operationId: getFinanceReport
+      summary: Operational/regulatory report over finance read-model facts (coverage, claims, commissions)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: report
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [coverage, claims, payments, commissions]
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+          description: Range must be after `from` and at most 366 days.
+        - name: groupBy
+          in: query
+          schema:
+            type: string
+            enum: [product, member, agent, month, status, kind, type]
+            default: month
+      responses:
+        "200":
+          description: Grouped report rows.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FinanceReportResponse"
+        "400":
+          description: Invalid query or unsupported groupBy for this report.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+        "404":
+          description: Unknown report type.
+  /api/v1/finance/reports/{report}/export:
+    post:
+      operationId: exportFinanceReport
+      summary: Export a report as CSV; writes an export audit record tagged with the requested format (csv or pdf)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: report
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [coverage, claims, payments, commissions]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FinanceReportExportRequest"
+      responses:
+        "200":
+          description: CSV payload plus the audit record.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [export, csv]
+                properties:
+                  export:
+                    $ref: "#/components/schemas/FinanceReportExport"
+                  csv:
+                    type: string
+                additionalProperties: false
+        "400":
+          description: Invalid query or unsupported groupBy.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+        "404":
+          description: Unknown report type.
+  /api/v1/finance/reports/exports:
+    get:
+      operationId: listFinanceReportExports
+      summary: List report export audit records (platform admin)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+      responses:
+        "200":
+          description: Export audit records.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FinanceReportExportsResponse"
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+  /api/v1/investigations:
+    post:
+      operationId: createInvestigation
+      summary: Open a fraud/investigation case against a claim or prior authorization
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateInvestigationRequest"
+      responses:
+        "201":
+          description: Investigation created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Investigation"
+        "400":
+          description: Validation error.
+        "401":
+          description: Authentication required.
+        "404":
+          description: Subject not found.
+    get:
+      operationId: listInvestigations
+      summary: List investigations with optional filters
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: subjectType
+          in: query
+          schema:
+            type: string
+            enum: [CLAIM, PRIOR_AUTHORIZATION, MEMBER_PROFILE, DEPENDENT]
+        - name: subjectId
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [OPEN, IN_PROGRESS, FINDINGS_RECORDED, CLOSED]
+        - name: assignedToMe
+          in: query
+          schema:
+            type: string
+            enum: ["true", "false"]
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Investigation list.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvestigationsResponse"
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+  /api/v1/investigations/{investigationId}:
+    get:
+      operationId: getInvestigation
+      summary: Get a single investigation with findings and status history
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: investigationId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Investigation detail.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Investigation"
+        "401":
+          description: Authentication required.
+        "404":
+          description: Investigation not found.
+  /api/v1/investigations/{investigationId}/start:
+    post:
+      operationId: startInvestigation
+      summary: Assign the investigation to the calling investigator and move to IN_PROGRESS
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: investigationId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Updated investigation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Investigation"
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+        "404":
+          description: Investigation not found.
+        "409":
+          description: Invalid state or already assigned.
+  /api/v1/investigations/{investigationId}/findings:
+    post:
+      operationId: addInvestigationFinding
+      summary: Append an investigator finding, optionally dispositioning an intake signal
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: investigationId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddInvestigationFindingRequest"
+      responses:
+        "200":
+          description: Updated investigation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Investigation"
+        "400":
+          description: Validation error.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+        "404":
+          description: Investigation or signal not found.
+  /api/v1/investigations/{investigationId}/recommendation:
+    post:
+      operationId: setInvestigationRecommendation
+      summary: Record the investigator recommendation (advisory; does not decide the claim)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: investigationId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetInvestigationRecommendationRequest"
+      responses:
+        "200":
+          description: Updated investigation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Investigation"
+        "400":
+          description: Validation error.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+        "404":
+          description: Investigation not found.
+  /api/v1/investigations/{investigationId}/close:
+    post:
+      operationId: closeInvestigation
+      summary: Close the investigation with an outcome (CLEARED, ESCALATED, INCONCLUSIVE)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: investigationId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CloseInvestigationRequest"
+      responses:
+        "200":
+          description: Closed investigation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Investigation"
+        "400":
+          description: Validation error.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+        "404":
+          description: Investigation not found.
+        "409":
+          description: Invalid state transition.
+  /api/v1/agents:
+    post:
+      operationId: createAgent
+      summary: Register a new agent/broker profile (admin roles)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAgentRequest"
+      responses:
+        "201":
+          description: Agent created in PENDING status.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Agent"
+        "400":
+          description: Validation error.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+    get:
+      operationId: listAgents
+      summary: List agents with optional filters (ops roles see all; agents see themselves)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [PENDING, ACTIVE, SUSPENDED, TERMINATED]
+        - name: agencyId
+          in: query
+          schema:
+            type: string
+        - name: parentAgentId
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+      responses:
+        "200":
+          description: Agent list.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentsResponse"
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+  /api/v1/agents/me:
+    get:
+      operationId: getMyAgentProfile
+      summary: Get the calling user's agent profile
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Agent profile.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Agent"
+        "401":
+          description: Authentication required.
+        "404":
+          description: No agent profile linked to this user.
+  /api/v1/agents/assignments/me:
+    get:
+      operationId: getMyAgentAssignment
+      summary: Resolve the caller's agent assignment (member's agent or own agent profile)
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Assignment resolution; agent is null when unassigned.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyAgentAssignmentResponse"
+        "401":
+          description: Authentication required.
+        "502":
+          description: A required downstream service is unavailable.
+  /api/v1/agents/{agentId}:
+    get:
+      operationId: getAgent
+      summary: Get an agent profile
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: agentId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Agent profile.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Agent"
+        "401":
+          description: Authentication required.
+        "404":
+          description: Agent not found.
+    patch:
+      operationId: updateAgent
+      summary: Update agent profile fields (admin roles)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: agentId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateAgentRequest"
+      responses:
+        "200":
+          description: Updated agent.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Agent"
+        "400":
+          description: Validation error.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+        "404":
+          description: Agent not found.
+  /api/v1/agents/{agentId}/status:
+    post:
+      operationId: updateAgentStatus
+      summary: Transition agent lifecycle status (PENDING/ACTIVE/SUSPENDED/TERMINATED)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: agentId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateAgentStatusRequest"
+      responses:
+        "200":
+          description: Updated agent.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Agent"
+        "400":
+          description: Validation error.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+        "404":
+          description: Agent not found.
+        "409":
+          description: Invalid status transition.
+  /api/v1/agents/{agentId}/assignments:
+    post:
+      operationId: assignAgentMember
+      summary: Assign a member to the agent's book of business
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: agentId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssignAgentMemberRequest"
+      responses:
+        "200":
+          description: Updated agent.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Agent"
+        "400":
+          description: Validation error.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+        "404":
+          description: Agent not found.
+        "409":
+          description: Member already assigned.
+  /api/v1/agents/{agentId}/assignments/{memberId}:
+    delete:
+      operationId: unassignAgentMember
+      summary: Remove a member from the agent's book of business
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: agentId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: memberId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Updated agent.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Agent"
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+        "404":
+          description: Agent or assignment not found.
+  /api/v1/payments:
+    post:
+      operationId: createPayment
+      summary: Create a premium payment instruction for a coverage (idempotent)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 8
+            maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePaymentRequest"
+      responses:
+        "201":
+          description: Payment instruction created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Payment"
+        "200":
+          description: Idempotent replay of an existing payment.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Payment"
+        "400":
+          description: Invalid request or missing Idempotency-Key.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Coverage belongs to another user.
+        "404":
+          description: Coverage not found.
+        "409":
+          description: Coverage not payable or an open payment already exists.
+        "502":
+          description: Coverage or payment provider unavailable.
+    get:
+      operationId: listPayments
+      summary: List payments visible to the caller (admins see all)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [PENDING, SUCCEEDED, FAILED, CANCELLED, REFUNDED]
+        - name: coverageId
+          in: query
+          schema:
+            type: string
+        - name: memberId
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+      responses:
+        "200":
+          description: Payments ordered by creation time, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentsResponse"
+        "400":
+          description: Invalid query parameters.
+        "401":
+          description: Authentication required.
+  /api/v1/payments/config:
+    get:
+      operationId: getPaymentProviderConfig
+      summary: Public (non-secret) checkout configuration for the active payment provider
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Provider name plus publishable key / environment mode needed by web checkout.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentProviderConfig"
+        "401":
+          description: Authentication required.
+  /api/v1/payments/{paymentId}:
+    get:
+      operationId: getPayment
+      summary: Get a single payment
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: paymentId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Payment detail.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Payment"
+        "401":
+          description: Authentication required.
+        "403":
+          description: Payment belongs to another user.
+        "404":
+          description: Payment not found.
+  /api/v1/payments/{paymentId}/cancel:
+    post:
+      operationId: cancelPayment
+      summary: Cancel a pending payment
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: paymentId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Cancelled payment.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Payment"
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+        "404":
+          description: Payment not found.
+        "409":
+          description: Payment cannot be cancelled in its current status.
+  /api/v1/payments/{paymentId}/refund:
+    post:
+      operationId: refundPayment
+      summary: Refund a succeeded payment via the provider (platform admin)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: paymentId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Refunded payment.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Payment"
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+        "404":
+          description: Payment not found.
+        "409":
+          description: Payment cannot be refunded in its current status.
+        "502":
+          description: Payment provider request failed.
+  /api/v1/payments/{paymentId}/verify:
+    post:
+      operationId: verifyPaymentCheckout
+      summary: >-
+        Verify a checkout-callback payload (e.g. Razorpay handler response).
+        The service re-checks the provider signature and confirms the
+        payment server-side; the browser callback alone never mutates state.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: paymentId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PaymentCheckoutVerification"
+      responses:
+        "200":
+          description: Verified payment (may still be PENDING for async methods).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Payment"
+        "400":
+          description: Invalid verification payload.
+        "401":
+          description: Authentication required or signature verification failed.
+        "403":
+          description: Insufficient role.
+        "404":
+          description: Payment not found.
+        "409":
+          description: Provider does not support checkout verification or payment is not pending.
+        "502":
+          description: Payment provider request failed.
+  /api/v1/payments/{paymentId}/resolve-mock:
+    post:
+      operationId: resolveMockPayment
+      summary: Dev-only resolution for payments created with the mock provider
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: paymentId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PaymentMockResolutionRequest"
+      responses:
+        "200":
+          description: Resolved payment.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Payment"
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+        "404":
+          description: Payment not found.
+        "409":
+          description: Mock provider is not enabled or payment is not pending.
+  /api/v1/payments/webhooks/{provider}:
+    post:
+      operationId: paymentProviderWebhook
+      summary: >-
+        Provider webhook endpoint. Signature headers are verified against the
+        raw body (x-razorpay-signature). No bearer auth — providers
+        authenticate via signature.
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [mock, razorpay]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Webhook accepted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [received, applied]
+                properties:
+                  received:
+                    type: integer
+                  applied:
+                    type: integer
+        "400":
+          description: Provider not configured.
+        "401":
+          description: Invalid webhook signature.
+        "404":
+          description: Unknown provider.
+  /api/v1/auth/email/verify:
+    post:
+      operationId: verifyEmail
+      summary: Verify a self-registered account email with the 6-digit code
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VerifyEmailRequest"
+      responses:
+        "200":
+          description: Email verified.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [verified]
+                properties:
+                  verified:
+                    type: boolean
+                    const: true
+        "400":
+          description: Invalid verification code payload.
+        "401":
+          description: Authentication required or verification code invalid/expired.
+  /api/v1/auth/email/verification/resend:
+    post:
+      operationId: resendEmailVerification
+      summary: Resend the email verification code to the authenticated user
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Resend result message.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message]
+                properties:
+                  message:
+                    type: string
+        "401":
+          description: Authentication required.
+  /api/v1/auth/forgot-password:
+    post:
+      operationId: forgotPassword
+      summary: Request a password reset link for an account email
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ForgotPasswordRequest"
+      responses:
+        "200":
+          description: Reset link sent if the account exists (no enumeration).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PasswordResetResponse"
+        "400":
+          description: Invalid request payload.
+  /api/v1/auth/reset-password:
+    post:
+      operationId: resetPassword
+      summary: Reset a password using a reset token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResetPasswordRequest"
+      responses:
+        "200":
+          description: Password updated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PasswordResetResponse"
+        "400":
+          description: Invalid payload or reset token invalid/expired.
+  /api/v1/auth/directory:
+    get:
+      operationId: getUserDirectory
+      summary: List staff-visible user directory entries (staff roles only)
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: User directory.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserDirectoryResponse"
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+  /api/v1/admin/users/{userId}/approve:
+    post:
+      operationId: approveUser
+      summary: Approve a pending self-registered account (PLATFORM_ADMIN)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Account approved.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    const: ACTIVE
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+        "404":
+          description: User not found.
+        "409":
+          description: Email not verified, or account is not pending.
+  /api/v1/admin/users/{userId}/reject:
+    post:
+      operationId: rejectUser
+      summary: Reject a pending self-registered account (PLATFORM_ADMIN)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminRejectUserRequest"
+      responses:
+        "200":
+          description: Account rejected.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    const: REJECTED
+        "400":
+          description: Invalid rejection request.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+        "404":
+          description: User not found.
+        "409":
+          description: Account is not pending.
+  /api/v1/members/lookup:
+    get:
+      operationId: lookupMembers
+      summary: Batch member lookup by ids (staff roles only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: ids
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Comma-separated member ids (max 50 unique).
+      responses:
+        "200":
+          description: Matching member directory entries.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemberDirectoryResponse"
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+  /api/v1/members/search:
+    get:
+      operationId: searchMembers
+      summary: Search members by name (staff roles only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 100
+      responses:
+        "200":
+          description: Matching member directory entries (max 20).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemberDirectoryResponse"
+        "400":
+          description: Invalid query.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+  /api/v1/members/{memberId}:
+    get:
+      operationId: getMemberById
+      summary: Get a member profile by id (staff roles only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: memberId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Member profile.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemberProfile"
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+        "404":
+          description: Member profile not found.
+  /api/v1/members/{memberId}/dependents:
+    get:
+      operationId: listMemberDependents
+      summary: List a member's dependents by member id (staff roles only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: memberId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Member dependents.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DependentsResponse"
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+        "404":
+          description: Member profile not found.
+  /api/v1/claims/coverages/{coverageId}/summary:
+    get:
+      operationId: getCoverageClaimSummary
+      summary: Get plan terms and claims position for a coverage
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: coverageId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Coverage claim summary.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoverageClaimSummary"
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+        "404":
+          description: Coverage not found.
+        "502":
+          description: A required downstream service is unavailable.
+  /api/v1/claims/coverages/{coverageId}/open-intake:
+    get:
+      operationId: getCoverageOpenIntake
+      summary: Count open claims and prior authorizations for a coverage
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: coverageId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Open intake counts.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoverageOpenIntake"
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+        "404":
+          description: Coverage not found.
+        "502":
+          description: A required downstream service is unavailable.
+  /api/v1/claims/{claimId}/adjudicate:
+    post:
+      operationId: adjudicateClaim
+      summary: Run the auto-adjudication engine on a claim (dryRun supported)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: claimId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClaimAdjudicationRequest"
+      responses:
+        "200":
+          description: Adjudication result.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClaimAdjudicationResult"
+        "400":
+          description: Invalid adjudication request.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+        "404":
+          description: Claim not found.
+        "409":
+          description: Claim is not in an adjudicable state.
+  /api/v1/review/adjudicate:
+    post:
+      operationId: adjudicateReviewQueue
+      summary: Sweep the received claim queue through auto-adjudication
+      security:
+        - bearerAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdjudicateQueueRequest"
+      responses:
+        "200":
+          description: Claims decided by the engine (escalated claims unchanged).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClaimsResponse"
+        "400":
+          description: Invalid adjudication queue request.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+  /api/v1/documents/uploaded-by/{userId}:
+    get:
+      operationId: listDocumentsUploadedBy
+      summary: List KYC documents uploaded by a user (admin approval review)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Documents uploaded by the user.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocumentsResponse"
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+  /api/v1/workflows/runs:
+    get:
+      operationId: listWorkflowRuns
+      summary: List workflow runs (filtered by claim, subject, or status)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: claimId
+          in: query
+          schema:
+            type: string
+        - name: subjectType
+          in: query
+          schema:
+            $ref: "#/components/schemas/WorkflowSubjectType"
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/WorkflowRunStatus"
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Workflow runs visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkflowRunsResponse"
+        "400":
+          description: Invalid workflow run query.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+    post:
+      operationId: triggerWorkflowRun
+      summary: Manually trigger a workflow for a claim
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TriggerWorkflowRequest"
+      responses:
+        "200":
+          description: Triggered workflow run.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TriggerWorkflowResponse"
+        "400":
+          description: Invalid workflow trigger request.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Insufficient role.
+        "404":
+          description: Claim or workflow not found.
+        "500":
+          description: Workflow execution failed.
+  /api/v1/workflows/runs/{runId}:
+    get:
+      operationId: getWorkflowRun
+      summary: Get a workflow run by id
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Workflow run.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkflowRun"
+        "401":
+          description: Authentication required.
+        "404":
+          description: Workflow run not found.
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    refreshCookie:
+      type: apiKey
+      in: cookie
+      name: ehim_refresh
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+          additionalProperties: false
+      additionalProperties: false
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+      additionalProperties: false
+    Principal:
+      type: object
+      required: [subject, roles, displayName]
+      properties:
+        subject:
+          type: string
+        roles:
+          type: array
+          items:
+            type: string
+            enum: [POLICYHOLDER, PROVIDER_STAFF, AGENT, UNDERWRITER, CLAIMS_ANALYST, PLATFORM_ADMIN]
+        displayName:
+          type: string
+        email:
+          type: string
+          format: email
+      additionalProperties: false
+    TokenResponse:
+      type: object
+      required: [accessToken, tokenType, expiresIn, principal]
+      properties:
+        accessToken:
+          type: string
+        tokenType:
+          type: string
+          const: Bearer
+        expiresIn:
+          type: integer
+        principal:
+          $ref: "#/components/schemas/Principal"
+      additionalProperties: false
+    MfaRequiredResponse:
+      type: object
+      required: [mfaRequired, mfaToken, expiresIn]
+      properties:
+        mfaRequired:
+          type: boolean
+          const: true
+        mfaToken:
+          type: string
+        expiresIn:
+          type: integer
+      additionalProperties: false
+    LoginResponse:
+      oneOf:
+        - $ref: "#/components/schemas/TokenResponse"
+        - $ref: "#/components/schemas/MfaRequiredResponse"
+    SelfRegisterRequest:
+      type: object
+      required: [email, password, displayName]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 100
+        roles:
+          type: array
+          items:
+            type: string
+            enum: [POLICYHOLDER]
+          minItems: 1
+          maxItems: 2
+          description: Defaults to [POLICYHOLDER]; staff roles are rejected.
+      additionalProperties: false
+    AdminCreateUserRequest:
+      type: object
+      required: [email, password, displayName, roles]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 100
+        roles:
+          type: array
+          items:
+            type: string
+            enum: [POLICYHOLDER, PROVIDER_STAFF, AGENT, UNDERWRITER, CLAIMS_ANALYST, PLATFORM_ADMIN]
+          minItems: 1
+      additionalProperties: false
+    AdminUser:
+      type: object
+      required: [id, email, displayName, roles, mfaEnabled]
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+        displayName:
+          type: string
+        roles:
+          type: array
+          items:
+            type: string
+        mfaEnabled:
+          type: boolean
+      additionalProperties: false
+    AdminUsersResponse:
+      type: object
+      required: [users]
+      properties:
+        users:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminUser"
+      additionalProperties: false
+    MfaLoginVerifyRequest:
+      type: object
+      required: [mfaToken, code]
+      properties:
+        mfaToken:
+          type: string
+        code:
+          type: string
+          pattern: '^\d{6}$'
+      additionalProperties: false
+    MfaVerifyRequest:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          pattern: '^\d{6}$'
+      additionalProperties: false
+    MfaEnrollmentResponse:
+      type: object
+      required: [secret, otpauthUrl]
+      properties:
+        secret:
+          type: string
+        otpauthUrl:
+          type: string
+      additionalProperties: false
+    MfaStatusResponse:
+      type: object
+      required: [mfaEnabled]
+      properties:
+        mfaEnabled:
+          type: boolean
+      additionalProperties: false
+    MeResponse:
+      type: object
+      required: [subject, roles, displayName, jurisdiction, mfaEnabled]
+      properties:
+        subject:
+          type: string
+        roles:
+          type: array
+          items:
+            type: string
+        displayName:
+          type: string
+        jurisdiction:
+          type: string
+          const: IN
+        mfaEnabled:
+          type: boolean
+      additionalProperties: false
+    AuthSession:
+      type: object
+      required: [id, createdAt, expiresAt]
+      properties:
+        id:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+      additionalProperties: false
+    AuthSessionsResponse:
+      type: object
+      required: [sessions]
+      properties:
+        sessions:
+          type: array
+          items:
+            $ref: "#/components/schemas/AuthSession"
+      additionalProperties: false
+    MemberAddress:
+      type: object
+      required: [line1, line2, city, state, postalCode, country]
+      properties:
+        line1:
+          type: string
+        line2:
+          type: string
+          nullable: true
+        city:
+          type: string
+        state:
+          type: string
+        postalCode:
+          type: string
+        country:
+          type: string
+          const: IN
+      additionalProperties: false
+    MemberProfile:
+      type: object
+      required: [id, fullName, dateOfBirth, gender, phone, email, address, status, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        fullName:
+          type: string
+        dateOfBirth:
+          type: string
+          format: date
+          nullable: true
+        gender:
+          type: string
+          enum: [MALE, FEMALE, OTHER, UNDISCLOSED]
+        phone:
+          type: string
+          nullable: true
+        email:
+          type: string
+          format: email
+          nullable: true
+        address:
+          $ref: "#/components/schemas/MemberAddress"
+          nullable: true
+        status:
+          type: string
+          enum: [ACTIVE, SUSPENDED, CLOSED]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      additionalProperties: false
+    MemberEvent:
+      type: object
+      required: [id, type, aggregateId, memberId, coverageId, occurredAt, receivedAt]
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+          maxLength: 100
+        aggregateId:
+          type: string
+          nullable: true
+        memberId:
+          type: string
+        coverageId:
+          type: string
+          nullable: true
+        occurredAt:
+          type: string
+          format: date-time
+        receivedAt:
+          type: string
+          format: date-time
+      additionalProperties: false
+    MemberEventsResponse:
+      type: object
+      required: [events]
+      properties:
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/MemberEvent"
+      additionalProperties: false
+    UpdateMemberProfileRequest:
+      type: object
+      properties:
+        fullName:
+          type: string
+        dateOfBirth:
+          type: string
+          format: date
+          nullable: true
+        gender:
+          type: string
+          enum: [MALE, FEMALE, OTHER, UNDISCLOSED]
+        phone:
+          type: string
+          nullable: true
+        email:
+          type: string
+          format: email
+          nullable: true
+        address:
+          $ref: "#/components/schemas/MemberAddress"
+          nullable: true
+      additionalProperties: false
+    Dependent:
+      type: object
+      required: [id, memberId, fullName, relationship, dateOfBirth, gender, phone, status, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        memberId:
+          type: string
+        fullName:
+          type: string
+        relationship:
+          type: string
+          enum: [SPOUSE, CHILD, PARENT, OTHER]
+        dateOfBirth:
+          type: string
+          format: date
+        gender:
+          type: string
+          enum: [MALE, FEMALE, OTHER, UNDISCLOSED]
+        phone:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum: [ACTIVE, REMOVED]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      additionalProperties: false
+    CreateDependentRequest:
+      type: object
+      required: [fullName, relationship, dateOfBirth, gender]
+      properties:
+        fullName:
+          type: string
+        relationship:
+          type: string
+          enum: [SPOUSE, CHILD, PARENT, OTHER]
+        dateOfBirth:
+          type: string
+          format: date
+        gender:
+          type: string
+          enum: [MALE, FEMALE, OTHER, UNDISCLOSED]
+        phone:
+          type: string
+          nullable: true
+      additionalProperties: false
+    UpdateDependentRequest:
+      type: object
+      properties:
+        fullName:
+          type: string
+        relationship:
+          type: string
+          enum: [SPOUSE, CHILD, PARENT, OTHER]
+        dateOfBirth:
+          type: string
+          format: date
+        gender:
+          type: string
+          enum: [MALE, FEMALE, OTHER, UNDISCLOSED]
+        phone:
+          type: string
+          nullable: true
+      additionalProperties: false
+    DependentsResponse:
+      type: object
+      required: [dependents]
+      properties:
+        dependents:
+          type: array
+          items:
+            $ref: "#/components/schemas/Dependent"
+      additionalProperties: false
+    AuditEvent:
+      type: object
+      required: [id, type, subject, occurredAt, metadata]
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+        subject:
+          type: string
+          nullable: true
+        occurredAt:
+          type: string
+          format: date-time
+        metadata:
+          type: object
+          additionalProperties: true
+      additionalProperties: false
+    Provider:
+      type: object
+      required: [id, name, type, status, contactEmail, contactPhone, address, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        type:
+          type: string
+          enum: [HOSPITAL, CLINIC, DIAGNOSTIC_CENTER, PHARMACY, OTHER]
+        status:
+          type: string
+          enum: [PENDING, ACTIVE, SUSPENDED]
+        contactEmail:
+          type: string
+          format: email
+          nullable: true
+        contactPhone:
+          type: string
+          nullable: true
+        address:
+          $ref: "#/components/schemas/MemberAddress"
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      additionalProperties: false
+    CreateProviderRequest:
+      type: object
+      required: [name, type]
+      properties:
+        name:
+          type: string
+        type:
+          type: string
+          enum: [HOSPITAL, CLINIC, DIAGNOSTIC_CENTER, PHARMACY, OTHER]
+        contactEmail:
+          type: string
+          format: email
+          nullable: true
+        contactPhone:
+          type: string
+          nullable: true
+        address:
+          $ref: "#/components/schemas/MemberAddress"
+          nullable: true
+      additionalProperties: false
+    UpdateProviderRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        type:
+          type: string
+          enum: [HOSPITAL, CLINIC, DIAGNOSTIC_CENTER, PHARMACY, OTHER]
+        status:
+          type: string
+          enum: [PENDING, ACTIVE, SUSPENDED]
+        contactEmail:
+          type: string
+          format: email
+          nullable: true
+        contactPhone:
+          type: string
+          nullable: true
+        address:
+          $ref: "#/components/schemas/MemberAddress"
+          nullable: true
+      additionalProperties: false
+    ProvidersResponse:
+      type: object
+      required: [providers]
+      properties:
+        providers:
+          type: array
+          items:
+            $ref: "#/components/schemas/Provider"
+      additionalProperties: false
+    HealthPlanProduct:
+      type: object
+      required: [id, code, name, description, coverageType, sumInsured, deductible, status, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        code:
+          type: string
+          pattern: '^[A-Z0-9][A-Z0-9_-]{2,31}$'
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        coverageType:
+          type: string
+          enum: [INDIVIDUAL, FAMILY_FLOATER]
+        sumInsured:
+          type: number
+        deductible:
+          type: number
+        status:
+          type: string
+          enum: [DRAFT, ACTIVE, RETIRED]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      additionalProperties: false
+    CreateProductRequest:
+      type: object
+      required: [code, name, coverageType, sumInsured]
+      properties:
+        code:
+          type: string
+          pattern: '^[A-Z0-9][A-Z0-9_-]{2,31}$'
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        coverageType:
+          type: string
+          enum: [INDIVIDUAL, FAMILY_FLOATER]
+        sumInsured:
+          type: number
+        deductible:
+          type: number
+        status:
+          type: string
+          enum: [DRAFT, ACTIVE, RETIRED]
+      additionalProperties: false
+    UpdateProductRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          pattern: '^[A-Z0-9][A-Z0-9_-]{2,31}$'
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        coverageType:
+          type: string
+          enum: [INDIVIDUAL, FAMILY_FLOATER]
+        sumInsured:
+          type: number
+        deductible:
+          type: number
+        status:
+          type: string
+          enum: [DRAFT, ACTIVE, RETIRED]
+      additionalProperties: false
+    ProductsResponse:
+      type: object
+      required: [products]
+      properties:
+        products:
+          type: array
+          items:
+            $ref: "#/components/schemas/HealthPlanProduct"
+      additionalProperties: false
+    BenefitRules:
+      type: object
+      required: [sumInsured, roomRentCapPerDay, copayPercent, exclusions]
+      properties:
+        sumInsured:
+          type: number
+        roomRentCapPerDay:
+          type: number
+          nullable: true
+        copayPercent:
+          type: number
+          minimum: 0
+          maximum: 100
+        exclusions:
+          type: array
+          items:
+            type: string
+      additionalProperties: false
+    AgeBandLoading:
+      type: object
+      required: [minAge, maxAge, loadingBps]
+      properties:
+        minAge:
+          type: integer
+        maxAge:
+          type: integer
+        loadingBps:
+          type: integer
+          description: Premium loading in basis points (10000 = 100%).
+      additionalProperties: false
+    DependentLoading:
+      type: object
+      required: [relationship, loadingBps]
+      properties:
+        relationship:
+          type: string
+          enum: [SPOUSE, CHILD, PARENT, OTHER]
+        loadingBps:
+          type: integer
+      additionalProperties: false
+    EligibilityRules:
+      type: object
+      required: [minEntryAge, maxEntryAge, maxChildAge, allowedRelationships, waitingPeriodDays]
+      properties:
+        minEntryAge:
+          type: integer
+        maxEntryAge:
+          type: integer
+        maxChildAge:
+          type: integer
+          nullable: true
+        allowedRelationships:
+          type: array
+          items:
+            type: string
+            enum: [SPOUSE, CHILD, PARENT, OTHER]
+        waitingPeriodDays:
+          type: integer
+      additionalProperties: false
+    PremiumRules:
+      type: object
+      required: [basePremiumPaise, ageBandLoadings, dependentLoadings, familyFloaterDiscountBps, gstBps]
+      properties:
+        basePremiumPaise:
+          type: integer
+          description: Base premium per covered member in paise (INR × 100).
+        ageBandLoadings:
+          type: array
+          items:
+            $ref: "#/components/schemas/AgeBandLoading"
+        dependentLoadings:
+          type: array
+          items:
+            $ref: "#/components/schemas/DependentLoading"
+        familyFloaterDiscountBps:
+          type: integer
+        gstBps:
+          type: integer
+          description: GST rate in basis points (e.g. 1800 = 18%).
+      additionalProperties: false
+    PlanVersion:
+      type: object
+      required: [id, productId, version, status, effectiveFrom, effectiveTo, benefitRules, eligibilityRules, premiumRules, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        productId:
+          type: string
+        version:
+          type: integer
+        status:
+          type: string
+          enum: [DRAFT, ACTIVE, RETIRED]
+        effectiveFrom:
+          type: string
+          format: date
+        effectiveTo:
+          type: string
+          format: date
+          nullable: true
+        benefitRules:
+          $ref: "#/components/schemas/BenefitRules"
+        eligibilityRules:
+          $ref: "#/components/schemas/EligibilityRules"
+        premiumRules:
+          $ref: "#/components/schemas/PremiumRules"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      additionalProperties: false
+    CreatePlanVersionRequest:
+      type: object
+      required: [effectiveFrom, benefitRules, eligibilityRules, premiumRules]
+      properties:
+        effectiveFrom:
+          type: string
+          format: date
+        effectiveTo:
+          type: string
+          format: date
+          nullable: true
+        benefitRules:
+          $ref: "#/components/schemas/BenefitRules"
+        eligibilityRules:
+          $ref: "#/components/schemas/EligibilityRules"
+        premiumRules:
+          $ref: "#/components/schemas/PremiumRules"
+      additionalProperties: false
+    UpdatePlanVersionRequest:
+      type: object
+      properties:
+        effectiveFrom:
+          type: string
+          format: date
+        effectiveTo:
+          type: string
+          format: date
+          nullable: true
+        benefitRules:
+          $ref: "#/components/schemas/BenefitRules"
+        eligibilityRules:
+          $ref: "#/components/schemas/EligibilityRules"
+        premiumRules:
+          $ref: "#/components/schemas/PremiumRules"
+      additionalProperties: false
+    PlanVersionStatusRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ACTIVE, RETIRED]
+      additionalProperties: false
+    PlanVersionsResponse:
+      type: object
+      required: [versions]
+      properties:
+        versions:
+          type: array
+          items:
+            $ref: "#/components/schemas/PlanVersion"
+      additionalProperties: false
+    QuoteCoveredMember:
+      type: object
+      required: [memberRef, fullName, relationship, dateOfBirth, age, premiumPaise]
+      properties:
+        memberRef:
+          type: string
+          description: '"self" for the primary member, otherwise the dependent id.'
+        fullName:
+          type: string
+        relationship:
+          type: string
+          enum: [SELF, SPOUSE, CHILD, PARENT, OTHER]
+        dateOfBirth:
+          type: string
+          format: date
+        age:
+          type: integer
+        premiumPaise:
+          type: integer
+      additionalProperties: false
+    QuotePremiumBreakdown:
+      type: object
+      required: [basePremiumPaise, ageLoadingPaise, dependentLoadingPaise, subtotalPaise, floaterDiscountPaise, taxablePaise, gstBps, gstPaise, totalPremiumPaise]
+      properties:
+        basePremiumPaise:
+          type: integer
+        ageLoadingPaise:
+          type: integer
+        dependentLoadingPaise:
+          type: integer
+        subtotalPaise:
+          type: integer
+        floaterDiscountPaise:
+          type: integer
+        taxablePaise:
+          type: integer
+        gstBps:
+          type: integer
+        gstPaise:
+          type: integer
+        totalPremiumPaise:
+          type: integer
+      additionalProperties: false
+    Quote:
+      type: object
+      required: [id, memberId, agentId, productId, planVersionId, planVersion, coverageType, members, premium, status, underwritingStatus, underwritingCaseId, expiresAt, createdAt]
+      properties:
+        id:
+          type: string
+        memberId:
+          type: string
+        agentId:
+          type: string
+          nullable: true
+        productId:
+          type: string
+        planVersionId:
+          type: string
+        planVersion:
+          type: integer
+        coverageType:
+          type: string
+          enum: [INDIVIDUAL, FAMILY_FLOATER]
+        members:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuoteCoveredMember"
+        premium:
+          $ref: "#/components/schemas/QuotePremiumBreakdown"
+        status:
+          type: string
+          enum: [QUOTED, ACCEPTED, EXPIRED, WITHDRAWN]
+        underwritingStatus:
+          type: string
+          enum: [NOT_REQUIRED, PENDING, UNDER_REVIEW, APPROVED, DECLINED]
+          description: >-
+            NOT_REQUIRED quotes can be accepted immediately; PENDING/UNDER_REVIEW
+            quotes are blocked until an underwriter decides; DECLINED quotes can
+            never be enrolled.
+        underwritingCaseId:
+          type: string
+          nullable: true
+        expiresAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+      additionalProperties: false
+    CreateQuoteRequest:
+      type: object
+      required: [productId]
+      properties:
+        productId:
+          type: string
+        planVersionId:
+          type: string
+          description: Defaults to the latest ACTIVE version when omitted.
+        memberRefs:
+          type: array
+          items:
+            type: string
+          description: '"self" and/or dependent ids; defaults to self plus all ACTIVE dependents.'
+        agentId:
+          type: string
+          description: Attributing agent; AGENT callers may only attribute themselves.
+        referForUnderwriting:
+          type: boolean
+          description: >-
+            Force referral to the underwriting queue regardless of premium.
+            Quotes at or above UNDERWRITING_REFERRAL_THRESHOLD_PAISE are referred automatically.
+      additionalProperties: false
+    QuotesResponse:
+      type: object
+      required: [quotes]
+      properties:
+        quotes:
+          type: array
+          items:
+            $ref: "#/components/schemas/Quote"
+      additionalProperties: false
+    UnderwritingCase:
+      type: object
+      required:
+        - id
+        - quoteId
+        - memberId
+        - userId
+        - agentId
+        - productId
+        - planVersionId
+        - planVersion
+        - coverageType
+        - members
+        - totalPremiumPaise
+        - currency
+        - status
+        - assignedTo
+        - rationale
+        - decidedBy
+        - decidedAt
+        - statusHistory
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+        quoteId:
+          type: string
+        memberId:
+          type: string
+        userId:
+          type: string
+        agentId:
+          type: string
+          nullable: true
+        productId:
+          type: string
+        planVersionId:
+          type: string
+        planVersion:
+          type: integer
+        coverageType:
+          type: string
+          enum: [INDIVIDUAL, FAMILY_FLOATER]
+        members:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuoteCoveredMember"
+        totalPremiumPaise:
+          type: integer
+          minimum: 0
+        currency:
+          type: string
+          enum: [INR]
+        status:
+          type: string
+          enum: [PENDING, UNDER_REVIEW, APPROVED, DECLINED]
+        assignedTo:
+          type: string
+          nullable: true
+        rationale:
+          type: string
+          maxLength: 500
+          nullable: true
+        decidedBy:
+          type: string
+          nullable: true
+        decidedAt:
+          type: string
+          format: date-time
+          nullable: true
+        statusHistory:
+          type: array
+          items:
+            $ref: "#/components/schemas/IntakeStatusHistoryEntry"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      additionalProperties: false
+    UnderwritingCasesResponse:
+      type: object
+      required: [cases]
+      properties:
+        cases:
+          type: array
+          items:
+            $ref: "#/components/schemas/UnderwritingCase"
+      additionalProperties: false
+    UnderwritingDecisionRequest:
+      type: object
+      required: [decision, rationale]
+      properties:
+        decision:
+          type: string
+          enum: [APPROVED, DECLINED]
+        rationale:
+          type: string
+          minLength: 3
+          maxLength: 500
+      additionalProperties: false
+    QuoteEligibilityIssue:
+      type: object
+      required: [memberRef, code, message]
+      properties:
+        memberRef:
+          type: string
+        code:
+          type: string
+          enum: [MISSING_DOB, AGE_OUT_OF_RANGE, RELATIONSHIP_NOT_ALLOWED, EXCEEDS_MAX_CHILD_AGE, DUPLICATE_MEMBER]
+        message:
+          type: string
+      additionalProperties: false
+    ConsentKind:
+      type: string
+      enum: [TERMS_OF_SERVICE, PRIVACY_NOTICE, HEALTH_DATA_PROCESSING]
+    EnrollmentConsent:
+      type: object
+      required: [kind, version, accepted]
+      properties:
+        kind:
+          $ref: "#/components/schemas/ConsentKind"
+        version:
+          type: string
+          minLength: 1
+          maxLength: 50
+        accepted:
+          type: boolean
+          const: true
+      additionalProperties: false
+    CreateEnrollmentRequest:
+      type: object
+      required: [quoteId, consents]
+      properties:
+        quoteId:
+          type: string
+        consents:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items:
+            $ref: "#/components/schemas/EnrollmentConsent"
+      additionalProperties: false
+    RecordedConsent:
+      type: object
+      required: [kind, version, acceptedAt]
+      properties:
+        kind:
+          $ref: "#/components/schemas/ConsentKind"
+        version:
+          type: string
+        acceptedAt:
+          type: string
+          format: date-time
+      additionalProperties: false
+    CoverageStatus:
+      type: string
+      enum: [PENDING, ACTIVE, LAPSED, CANCELLED, RENEWED]
+    Coverage:
+      type: object
+      required: [id, memberId, userId, quoteId, productId, planVersionId, planVersion, coverageType, members, premium, status, consents, coverageStart, coverageEnd, previousCoverageId, activatedAt, renewalAcceptedAt, cancelledAt, cancellationReason, createdAt]
+      properties:
+        id:
+          type: string
+        memberId:
+          type: string
+        userId:
+          type: string
+        quoteId:
+          type: string
+        productId:
+          type: string
+        planVersionId:
+          type: string
+        planVersion:
+          type: integer
+        coverageType:
+          type: string
+          enum: [INDIVIDUAL, FAMILY_FLOATER]
+        members:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuoteCoveredMember"
+        premium:
+          $ref: "#/components/schemas/QuotePremiumBreakdown"
+        status:
+          $ref: "#/components/schemas/CoverageStatus"
+        consents:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecordedConsent"
+        coverageStart:
+          type: string
+          format: date
+        coverageEnd:
+          type: string
+          format: date
+        previousCoverageId:
+          type: string
+          nullable: true
+        activatedAt:
+          type: string
+          format: date-time
+          nullable: true
+        renewalAcceptedAt:
+          type: string
+          format: date-time
+          nullable: true
+        cancelledAt:
+          type: string
+          format: date-time
+          nullable: true
+        cancellationReason:
+          type: string
+          maxLength: 500
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+      additionalProperties: false
+    CoveragesResponse:
+      type: object
+      required: [coverages]
+      properties:
+        coverages:
+          type: array
+          items:
+            $ref: "#/components/schemas/Coverage"
+      additionalProperties: false
+    RenewalNotice:
+      type: object
+      required: [id, coverageId, message, renewalDate, daysBeforeRenewal, createdAt, readAt]
+      properties:
+        id:
+          type: string
+        coverageId:
+          type: string
+        message:
+          type: string
+        renewalDate:
+          type: string
+          format: date
+        daysBeforeRenewal:
+          type: integer
+          enum: [30, 7, 1]
+        createdAt:
+          type: string
+          format: date-time
+        readAt:
+          type: string
+          format: date-time
+          nullable: true
+      additionalProperties: false
+    RenewalNoticesResponse:
+      type: object
+      required: [notices]
+      properties:
+        notices:
+          type: array
+          items:
+            $ref: "#/components/schemas/RenewalNotice"
+      additionalProperties: false
+    CoverageEligibilityResponse:
+      type: object
+      required: [eligible, memberId, productId, coverages]
+      properties:
+        eligible:
+          type: boolean
+        memberId:
+          type: string
+        productId:
+          type: string
+          nullable: true
+        coverages:
+          type: array
+          items:
+            $ref: "#/components/schemas/Coverage"
+      additionalProperties: false
+    RateMember:
+      type: object
+      required: [relationship, dateOfBirth]
+      properties:
+        memberRef:
+          type: string
+        relationship:
+          type: string
+          enum: [SELF, SPOUSE, CHILD, PARENT, OTHER]
+        dateOfBirth:
+          type: string
+          format: date
+      additionalProperties: false
+    RateQuoteRequest:
+      type: object
+      required: [productId, members]
+      properties:
+        productId:
+          type: string
+        planVersionId:
+          type: string
+          description: Defaults to the latest ACTIVE version when omitted.
+        members:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items:
+            $ref: "#/components/schemas/RateMember"
+      additionalProperties: false
+    RatedMember:
+      type: object
+      required: [memberRef, relationship, dateOfBirth, age, premiumPaise]
+      properties:
+        memberRef:
+          type: string
+        relationship:
+          type: string
+          enum: [SELF, SPOUSE, CHILD, PARENT, OTHER]
+        dateOfBirth:
+          type: string
+          format: date
+        age:
+          type: integer
+        premiumPaise:
+          type: integer
+      additionalProperties: false
+    PremiumRating:
+      type: object
+      required: [eligible, issues, planVersionId, planVersion, members, premium]
+      properties:
+        eligible:
+          type: boolean
+        issues:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuoteEligibilityIssue"
+        planVersionId:
+          type: string
+        planVersion:
+          type: integer
+        members:
+          type: array
+          items:
+            $ref: "#/components/schemas/RatedMember"
+        premium:
+          $ref: "#/components/schemas/QuotePremiumBreakdown"
+          nullable: true
+      additionalProperties: false
+    RenewalPreviewResponse:
+      type: object
+      required: [coverageId, productId, currentCoverageStart, currentCoverageEnd, renewalCoverageStart, renewalCoverageEnd, currentTotalPremiumPaise, rating, renewable, reason]
+      properties:
+        coverageId:
+          type: string
+        productId:
+          type: string
+        currentCoverageStart:
+          type: string
+          format: date
+        currentCoverageEnd:
+          type: string
+          format: date
+        renewalCoverageStart:
+          type: string
+          format: date
+        renewalCoverageEnd:
+          type: string
+          format: date
+        currentTotalPremiumPaise:
+          type: integer
+        rating:
+          $ref: "#/components/schemas/PremiumRating"
+          nullable: true
+        renewable:
+          type: boolean
+        reason:
+          type: string
+          nullable: true
+      additionalProperties: false
+    RenewCoverageRequest:
+      type: object
+      required: [accepted]
+      properties:
+        accepted:
+          type: boolean
+          const: true
+        consents:
+          type: array
+          maxItems: 10
+          items:
+            $ref: "#/components/schemas/EnrollmentConsent"
+      additionalProperties: false
+    CancelCoverageRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+      additionalProperties: false
+    ReinstateCoverageRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+      additionalProperties: false
+    PriorAuthorizationStatus:
+      type: string
+      enum: [SUBMITTED, UNDER_REVIEW, APPROVED, DENIED, WITHDRAWN]
+    ClaimStatus:
+      type: string
+      enum: [RECEIVED, UNDER_REVIEW, APPROVED, PARTIALLY_APPROVED, DENIED, WITHDRAWN]
+    IntakeStatusHistoryEntry:
+      type: object
+      required: [status, changedAt, changedBy, note]
+      properties:
+        status:
+          type: string
+          minLength: 1
+          maxLength: 50
+        changedAt:
+          type: string
+          format: date-time
+        changedBy:
+          type: string
+          minLength: 1
+        note:
+          type: string
+          maxLength: 500
+          nullable: true
+      additionalProperties: false
+    CreatePriorAuthorizationRequest:
+      type: object
+      required: [coverageId, procedureCode, serviceDate]
+      properties:
+        coverageId:
+          type: string
+          minLength: 1
+        providerId:
+          type: string
+          minLength: 1
+          maxLength: 100
+        procedureCode:
+          type: string
+          minLength: 1
+          maxLength: 50
+        procedureDescription:
+          type: string
+          maxLength: 500
+          nullable: true
+        serviceDate:
+          type: string
+          format: date
+        requestedAmountPaise:
+          type: integer
+          minimum: 1
+      additionalProperties: false
+    PriorAuthorization:
+      type: object
+      required: [id, reference, memberId, coverageId, productId, planVersionId, providerId, procedureCode, procedureDescription, serviceDate, requestedAmountPaise, approvedAmountPaise, status, statusHistory, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        reference:
+          type: string
+          description: Human-readable reference, e.g. PA-2026-000001.
+        memberId:
+          type: string
+        coverageId:
+          type: string
+        productId:
+          type: string
+          nullable: true
+          description: Product catalog id captured from the coverage at intake.
+        planVersionId:
+          type: string
+          nullable: true
+          description: Plan version id captured from the coverage at intake.
+        providerId:
+          type: string
+          nullable: true
+        procedureCode:
+          type: string
+        procedureDescription:
+          type: string
+          nullable: true
+        serviceDate:
+          type: string
+          format: date
+        requestedAmountPaise:
+          type: integer
+          nullable: true
+        approvedAmountPaise:
+          type: integer
+          nullable: true
+          description: Amount approved by an examiner; null until a decision is recorded.
+        status:
+          $ref: "#/components/schemas/PriorAuthorizationStatus"
+        statusHistory:
+          type: array
+          items:
+            $ref: "#/components/schemas/IntakeStatusHistoryEntry"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      additionalProperties: false
+    PriorAuthorizationsResponse:
+      type: object
+      required: [priorAuthorizations]
+      properties:
+        priorAuthorizations:
+          type: array
+          items:
+            $ref: "#/components/schemas/PriorAuthorization"
+      additionalProperties: false
+    CreateClaimRequest:
+      type: object
+      required: [coverageId, serviceDateFrom, claimedAmountPaise]
+      properties:
+        coverageId:
+          type: string
+          minLength: 1
+        providerId:
+          type: string
+          minLength: 1
+          maxLength: 100
+        priorAuthorizationId:
+          type: string
+          minLength: 1
+        serviceDateFrom:
+          type: string
+          format: date
+        serviceDateTo:
+          type: string
+          format: date
+          nullable: true
+        diagnosisCodes:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            minLength: 1
+            maxLength: 20
+        procedureCodes:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            minLength: 1
+            maxLength: 20
+        description:
+          type: string
+          maxLength: 2000
+          nullable: true
+        claimedAmountPaise:
+          type: integer
+          minimum: 1
+      additionalProperties: false
+    Claim:
+      type: object
+      required: [id, reference, memberId, coverageId, productId, planVersionId, providerId, priorAuthorizationId, serviceDateFrom, serviceDateTo, diagnosisCodes, procedureCodes, description, claimedAmountPaise, approvedAmountPaise, status, statusHistory, signals, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        reference:
+          type: string
+          description: Human-readable claim reference, e.g. CLM-2026-000001.
+        memberId:
+          type: string
+        coverageId:
+          type: string
+        productId:
+          type: string
+          nullable: true
+          description: Product catalog id captured from the coverage at intake.
+        planVersionId:
+          type: string
+          nullable: true
+          description: Plan version id captured from the coverage at intake.
+        providerId:
+          type: string
+          nullable: true
+        priorAuthorizationId:
+          type: string
+          nullable: true
+        serviceDateFrom:
+          type: string
+          format: date
+        serviceDateTo:
+          type: string
+          format: date
+          nullable: true
+        diagnosisCodes:
+          type: array
+          items:
+            type: string
+        procedureCodes:
+          type: array
+          items:
+            type: string
+        description:
+          type: string
+          nullable: true
+        claimedAmountPaise:
+          type: integer
+        approvedAmountPaise:
+          type: integer
+          nullable: true
+          description: Amount approved by an examiner; null until a decision is recorded.
+        status:
+          $ref: "#/components/schemas/ClaimStatus"
+        statusHistory:
+          type: array
+          items:
+            $ref: "#/components/schemas/IntakeStatusHistoryEntry"
+        signals:
+          type: array
+          description: Deterministic advisory signals raised at intake; human examiners decide, signals never auto-decide.
+          items:
+            $ref: "#/components/schemas/ClaimSignal"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      additionalProperties: false
+    ClaimSignal:
+      type: object
+      required: [id, type, ruleId, ruleVersion, confidence, detail, status, raisedAt]
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+          enum: [DUPLICATE_CLAIM_WINDOW, HIGH_VALUE_CLAIM, MISSING_PRIOR_AUTHORIZATION]
+        ruleId:
+          type: string
+        ruleVersion:
+          type: integer
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+        detail:
+          type: string
+        status:
+          type: string
+          enum: [OPEN, ACKNOWLEDGED, DISMISSED]
+        raisedAt:
+          type: string
+          format: date-time
+      additionalProperties: false
+    ClaimsResponse:
+      type: object
+      required: [claims]
+      properties:
+        claims:
+          type: array
+          items:
+            $ref: "#/components/schemas/Claim"
+      additionalProperties: false
+    PriorAuthorizationDecisionRequest:
+      type: object
+      required: [decision, rationale]
+      properties:
+        decision:
+          type: string
+          enum: [APPROVED, DENIED]
+        rationale:
+          type: string
+          minLength: 3
+          maxLength: 2000
+        approvedAmountPaise:
+          type: integer
+          minimum: 1
+      additionalProperties: false
+    ClaimDecisionRequest:
+      type: object
+      required: [decision, rationale]
+      properties:
+        decision:
+          type: string
+          enum: [APPROVED, PARTIALLY_APPROVED, DENIED]
+        rationale:
+          type: string
+          minLength: 3
+          maxLength: 2000
+        approvedAmountPaise:
+          type: integer
+          minimum: 1
+      additionalProperties: false
+    ReviewQueueResponse:
+      type: object
+      required: [priorAuthorizations, claims]
+      properties:
+        priorAuthorizations:
+          type: array
+          items:
+            $ref: "#/components/schemas/PriorAuthorization"
+        claims:
+          type: array
+          items:
+            $ref: "#/components/schemas/Claim"
+      additionalProperties: false
+    DocumentSubjectType:
+      type: string
+      enum: [CLAIM, PRIOR_AUTHORIZATION, MEMBER_PROFILE, DEPENDENT]
+    DocumentStatus:
+      type: string
+      enum: [CLEAN, QUARANTINED]
+    UploadDocumentRequest:
+      type: object
+      required: [subjectType, subjectId, fileName, contentType, contentBase64]
+      properties:
+        subjectType:
+          $ref: "#/components/schemas/DocumentSubjectType"
+        subjectId:
+          type: string
+          minLength: 1
+        fileName:
+          type: string
+          minLength: 1
+          maxLength: 255
+        contentType:
+          type: string
+          enum: [application/pdf, image/jpeg, image/png]
+        contentBase64:
+          type: string
+          minLength: 1
+          description: Base64-encoded file bytes; decoded size must not exceed the configured upload limit.
+      additionalProperties: false
+    PlatformDocument:
+      type: object
+      required: [id, reference, subjectType, subjectId, memberId, fileName, contentType, sizeBytes, status, uploadedBy, createdAt, scannedAt]
+      properties:
+        id:
+          type: string
+        reference:
+          type: string
+          description: Human-readable document reference, e.g. DOC-2026-000001.
+        subjectType:
+          $ref: "#/components/schemas/DocumentSubjectType"
+        subjectId:
+          type: string
+        memberId:
+          type: string
+          nullable: true
+        fileName:
+          type: string
+        contentType:
+          type: string
+        sizeBytes:
+          type: integer
+        status:
+          $ref: "#/components/schemas/DocumentStatus"
+        uploadedBy:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        scannedAt:
+          type: string
+          format: date-time
+          nullable: true
+      additionalProperties: false
+    DocumentsResponse:
+      type: object
+      required: [documents]
+      properties:
+        documents:
+          type: array
+          items:
+            $ref: "#/components/schemas/PlatformDocument"
+      additionalProperties: false
+    CommissionRuleStatus:
+      type: string
+      enum: [DRAFT, ACTIVE, RETIRED]
+    CommissionRule:
+      type: object
+      required: [id, code, version, status, eventType, productId, basis, rateBps, currency, effectiveFrom, effectiveTo, note, createdBy, createdAt, activatedAt, retiredAt]
+      properties:
+        id:
+          type: string
+        code:
+          type: string
+          description: Rule family code; versions increment per code.
+        version:
+          type: integer
+          minimum: 1
+        status:
+          $ref: "#/components/schemas/CommissionRuleStatus"
+        eventType:
+          type: string
+          description: Platform event type that triggers accrual, e.g. coverage.enrollment.activated.
+        productId:
+          type: string
+          nullable: true
+          description: Optional product matcher.
+        basis:
+          type: string
+          const: EVENT_AMOUNT
+        rateBps:
+          type: integer
+          minimum: 1
+          maximum: 100000
+          description: Commission rate in basis points.
+        currency:
+          type: string
+          const: INR
+        effectiveFrom:
+          type: string
+          format: date-time
+        effectiveTo:
+          type: string
+          format: date-time
+          nullable: true
+        note:
+          type: string
+          nullable: true
+        createdBy:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        activatedAt:
+          type: string
+          format: date-time
+          nullable: true
+        retiredAt:
+          type: string
+          format: date-time
+          nullable: true
+      additionalProperties: false
+    CreateCommissionRuleRequest:
+      type: object
+      required: [code, eventType, rateBps, effectiveFrom]
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 100
+        eventType:
+          type: string
+          minLength: 1
+          maxLength: 100
+        productId:
+          type: string
+          minLength: 1
+          maxLength: 100
+        rateBps:
+          type: integer
+          minimum: 1
+          maximum: 100000
+        effectiveFrom:
+          type: string
+          format: date-time
+        effectiveTo:
+          type: string
+          format: date-time
+          nullable: true
+        note:
+          type: string
+          maxLength: 500
+      additionalProperties: false
+    CommissionRulesResponse:
+      type: object
+      required: [rules]
+      properties:
+        rules:
+          type: array
+          items:
+            $ref: "#/components/schemas/CommissionRule"
+      additionalProperties: false
+    CommissionLedgerEntry:
+      type: object
+      required: [id, ruleId, ruleCode, ruleVersion, eventType, sourceType, sourceId, basisAmountPaise, rateBps, amountPaise, currency, status, memberId, agentId, occurredAt, createdAt]
+      properties:
+        id:
+          type: string
+        ruleId:
+          type: string
+        ruleCode:
+          type: string
+        ruleVersion:
+          type: integer
+          minimum: 1
+        eventType:
+          type: string
+        sourceType:
+          type: string
+          enum: [COVERAGE_ENROLLMENT, CLAIM, PRIOR_AUTHORIZATION, PAYMENT]
+        sourceId:
+          type: string
+          description: Aggregate id of the source record the commission was computed from.
+        basisAmountPaise:
+          type: integer
+          minimum: 1
+        rateBps:
+          type: integer
+          minimum: 1
+        amountPaise:
+          type: integer
+          minimum: 1
+        currency:
+          type: string
+          const: INR
+        status:
+          type: string
+          enum: [ACCRUED, PAID, VOID]
+        memberId:
+          type: string
+          nullable: true
+        agentId:
+          type: string
+          nullable: true
+        occurredAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+      additionalProperties: false
+    CommissionsSummary:
+      type: object
+      required: [accruedPaise, paidPaise, voidPaise]
+      properties:
+        accruedPaise:
+          type: integer
+          minimum: 0
+        paidPaise:
+          type: integer
+          minimum: 0
+        voidPaise:
+          type: integer
+          minimum: 0
+      additionalProperties: false
+    CommissionsResponse:
+      type: object
+      required: [entries, summary]
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/CommissionLedgerEntry"
+        summary:
+          $ref: "#/components/schemas/CommissionsSummary"
+      additionalProperties: false
+    FinanceReportRow:
+      type: object
+      required: [key, count, totalPaise]
+      properties:
+        key:
+          type: string
+        count:
+          type: integer
+          minimum: 0
+        totalPaise:
+          type: integer
+          minimum: 0
+          nullable: true
+      additionalProperties: false
+    FinanceReportResponse:
+      type: object
+      required: [report, from, to, groupBy, rows]
+      properties:
+        report:
+          type: string
+          enum: [coverage, claims, payments, commissions]
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        groupBy:
+          type: string
+          enum: [product, member, agent, month, status, kind, type]
+        rows:
+          type: array
+          items:
+            $ref: "#/components/schemas/FinanceReportRow"
+      additionalProperties: false
+    FinanceReportExportRequest:
+      type: object
+      required: [from, to]
+      properties:
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        groupBy:
+          type: string
+          enum: [product, member, agent, month, status, kind, type]
+          default: month
+        format:
+          type: string
+          enum: [csv, pdf]
+          default: csv
+          description: Recorded on the export audit entry; the endpoint always returns CSV payload.
+      additionalProperties: false
+    FinanceReportExport:
+      type: object
+      required: [id, report, from, to, groupBy, format, rowCount, exportedBy, exportedAt]
+      properties:
+        id:
+          type: string
+        report:
+          type: string
+          enum: [coverage, claims, payments, commissions]
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        groupBy:
+          type: string
+        format:
+          type: string
+          enum: [csv, pdf]
+        rowCount:
+          type: integer
+          minimum: 0
+        exportedBy:
+          type: string
+        exportedAt:
+          type: string
+          format: date-time
+      additionalProperties: false
+    FinanceReportExportsResponse:
+      type: object
+      required: [exports]
+      properties:
+        exports:
+          type: array
+          items:
+            $ref: "#/components/schemas/FinanceReportExport"
+      additionalProperties: false
+    InvestigationFinding:
+      type: object
+      required: [id, note, signalId, signalDisposition, authorId, createdAt]
+      properties:
+        id:
+          type: string
+        note:
+          type: string
+        signalId:
+          type: string
+          nullable: true
+        signalDisposition:
+          type: string
+          enum: [ACKNOWLEDGED, DISMISSED]
+          nullable: true
+        authorId:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+      additionalProperties: false
+    Investigation:
+      type: object
+      required:
+        - id
+        - reference
+        - subjectType
+        - subjectId
+        - memberId
+        - providerId
+        - status
+        - assignedTo
+        - findings
+        - recommendation
+        - recommendationNote
+        - outcome
+        - statusHistory
+        - createdBy
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+        reference:
+          type: string
+        subjectType:
+          type: string
+          enum: [CLAIM, PRIOR_AUTHORIZATION, MEMBER_PROFILE, DEPENDENT]
+        subjectId:
+          type: string
+        memberId:
+          type: string
+        providerId:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum: [OPEN, IN_PROGRESS, FINDINGS_RECORDED, CLOSED]
+        assignedTo:
+          type: string
+          nullable: true
+        findings:
+          type: array
+          items:
+            $ref: "#/components/schemas/InvestigationFinding"
+        recommendation:
+          type: string
+          enum: [NONE, REQUEST_MORE_EVIDENCE, SUSPICIOUS_ACTIVITY, ESCALATE, CLEARED]
+        recommendationNote:
+          type: string
+          nullable: true
+        outcome:
+          type: string
+          enum: [CLEARED, ESCALATED, INCONCLUSIVE]
+          nullable: true
+        statusHistory:
+          type: array
+          items:
+            type: object
+        createdBy:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      additionalProperties: false
+    InvestigationsResponse:
+      type: object
+      required: [investigations]
+      properties:
+        investigations:
+          type: array
+          items:
+            $ref: "#/components/schemas/Investigation"
+      additionalProperties: false
+    CreateInvestigationRequest:
+      type: object
+      required: [subjectType, subjectId]
+      properties:
+        subjectType:
+          type: string
+          enum: [CLAIM, PRIOR_AUTHORIZATION, MEMBER_PROFILE, DEPENDENT]
+        subjectId:
+          type: string
+      additionalProperties: false
+    AddInvestigationFindingRequest:
+      type: object
+      required: [note]
+      properties:
+        note:
+          type: string
+          minLength: 3
+          maxLength: 2000
+        signalId:
+          type: string
+        signalDisposition:
+          type: string
+          enum: [ACKNOWLEDGED, DISMISSED]
+      additionalProperties: false
+    SetInvestigationRecommendationRequest:
+      type: object
+      required: [recommendation]
+      properties:
+        recommendation:
+          type: string
+          enum: [NONE, REQUEST_MORE_EVIDENCE, SUSPICIOUS_ACTIVITY, ESCALATE, CLEARED]
+        note:
+          type: string
+          maxLength: 1000
+      additionalProperties: false
+    CloseInvestigationRequest:
+      type: object
+      required: [outcome]
+      properties:
+        outcome:
+          type: string
+          enum: [CLEARED, ESCALATED, INCONCLUSIVE]
+        note:
+          type: string
+          maxLength: 1000
+      additionalProperties: false
+    Agent:
+      type: object
+      required:
+        - id
+        - reference
+        - userId
+        - fullName
+        - email
+        - phone
+        - agencyId
+        - parentAgentId
+        - licenseNumber
+        - licenseExpiry
+        - status
+        - territory
+        - productIds
+        - assignedMemberIds
+        - statusHistory
+        - createdBy
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+        reference:
+          type: string
+        userId:
+          type: string
+          nullable: true
+        fullName:
+          type: string
+        email:
+          type: string
+          format: email
+          nullable: true
+        phone:
+          type: string
+          nullable: true
+        agencyId:
+          type: string
+          nullable: true
+        parentAgentId:
+          type: string
+          nullable: true
+        licenseNumber:
+          type: string
+        licenseExpiry:
+          type: string
+          format: date
+          nullable: true
+        status:
+          type: string
+          enum: [PENDING, ACTIVE, SUSPENDED, TERMINATED]
+        territory:
+          type: string
+          nullable: true
+        productIds:
+          type: array
+          items:
+            type: string
+        assignedMemberIds:
+          type: array
+          items:
+            type: string
+        statusHistory:
+          type: array
+          items:
+            type: object
+        createdBy:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      additionalProperties: false
+    AgentsResponse:
+      type: object
+      required: [agents]
+      properties:
+        agents:
+          type: array
+          items:
+            $ref: "#/components/schemas/Agent"
+      additionalProperties: false
+    AgentDirectorySummary:
+      type: object
+      required: [id, userId, fullName, email, phone, agencyId, status, licenseExpired]
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+          nullable: true
+        fullName:
+          type: string
+        email:
+          type: string
+          format: email
+          nullable: true
+        phone:
+          type: string
+          nullable: true
+        agencyId:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum: [PENDING, ACTIVE, SUSPENDED, TERMINATED]
+        licenseExpired:
+          type: boolean
+      additionalProperties: false
+    MyAgentAssignmentResponse:
+      type: object
+      required: [memberId, agent]
+      properties:
+        memberId:
+          type: string
+          nullable: true
+        agent:
+          $ref: "#/components/schemas/AgentDirectorySummary"
+          nullable: true
+      additionalProperties: false
+    CreateAgentRequest:
+      type: object
+      properties:
+        userId:
+          type: string
+        fullName:
+          type: string
+        email:
+          type: string
+          format: email
+        phone:
+          type: string
+        agencyId:
+          type: string
+        parentAgentId:
+          type: string
+        licenseNumber:
+          type: string
+        licenseExpiry:
+          type: string
+          format: date
+        territory:
+          type: string
+        productIds:
+          type: array
+          items:
+            type: string
+      additionalProperties: false
+    UpdateAgentRequest:
+      type: object
+      properties:
+        userId:
+          type: string
+          nullable: true
+        fullName:
+          type: string
+        email:
+          type: string
+          format: email
+          nullable: true
+        phone:
+          type: string
+          nullable: true
+        agencyId:
+          type: string
+          nullable: true
+        parentAgentId:
+          type: string
+          nullable: true
+        licenseNumber:
+          type: string
+        licenseExpiry:
+          type: string
+          format: date
+          nullable: true
+        territory:
+          type: string
+          nullable: true
+        productIds:
+          type: array
+          items:
+            type: string
+      additionalProperties: false
+    UpdateAgentStatusRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [PENDING, ACTIVE, SUSPENDED, TERMINATED]
+        note:
+          type: string
+          maxLength: 500
+      additionalProperties: false
+    AssignAgentMemberRequest:
+      type: object
+      required: [memberId]
+      properties:
+        memberId:
+          type: string
+      additionalProperties: false
+    PaymentStatusHistoryEntry:
+      type: object
+      required: [status, changedAt, changedBy]
+      properties:
+        status:
+          type: string
+          enum: [PENDING, SUCCEEDED, FAILED, CANCELLED, REFUNDED]
+        changedAt:
+          type: string
+          format: date-time
+        changedBy:
+          type: string
+        note:
+          type: string
+          nullable: true
+      additionalProperties: false
+    Payment:
+      type: object
+      required:
+        - id
+        - reference
+        - memberId
+        - userId
+        - coverageId
+        - productId
+        - agentId
+        - kind
+        - amountPaise
+        - currency
+        - status
+        - provider
+        - providerOrderId
+        - providerPaymentId
+        - checkoutUrl
+        - clientSecret
+        - failureReason
+        - statusHistory
+        - createdBy
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+        reference:
+          type: string
+        memberId:
+          type: string
+        userId:
+          type: string
+        coverageId:
+          type: string
+        productId:
+          type: string
+          nullable: true
+        agentId:
+          type: string
+          nullable: true
+        kind:
+          type: string
+          enum: [PREMIUM]
+        amountPaise:
+          type: integer
+          minimum: 1
+        currency:
+          type: string
+          enum: [INR]
+        status:
+          type: string
+          enum: [PENDING, SUCCEEDED, FAILED, CANCELLED, REFUNDED]
+        provider:
+          type: string
+          enum: [mock, razorpay]
+        providerOrderId:
+          type: string
+          nullable: true
+        providerPaymentId:
+          type: string
+          nullable: true
+        checkoutUrl:
+          type: string
+          format: uri
+          nullable: true
+        clientSecret:
+          type: string
+          nullable: true
+        failureReason:
+          type: string
+          maxLength: 500
+          nullable: true
+        statusHistory:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/PaymentStatusHistoryEntry"
+        createdBy:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      additionalProperties: false
+    PaymentsResponse:
+      type: object
+      required: [payments]
+      properties:
+        payments:
+          type: array
+          items:
+            $ref: "#/components/schemas/Payment"
+      additionalProperties: false
+    CreatePaymentRequest:
+      type: object
+      required: [coverageId]
+      properties:
+        coverageId:
+          type: string
+          minLength: 1
+          maxLength: 100
+        kind:
+          type: string
+          enum: [PREMIUM]
+      additionalProperties: false
+    PaymentMockResolutionRequest:
+      type: object
+      required: [outcome]
+      properties:
+        outcome:
+          type: string
+          enum: [SUCCEEDED, FAILED]
+        failureReason:
+          type: string
+          maxLength: 500
+      additionalProperties: false
+    PaymentCheckoutVerification:
+      type: object
+      required: [orderId, paymentId, signature]
+      properties:
+        orderId:
+          type: string
+          minLength: 1
+          maxLength: 200
+        paymentId:
+          type: string
+          minLength: 1
+          maxLength: 200
+        signature:
+          type: string
+          minLength: 1
+          maxLength: 500
+      additionalProperties: false
+    PaymentProviderConfig:
+      type: object
+      required: [provider, publicKey, mode]
+      properties:
+        provider:
+          type: string
+          enum: [mock, razorpay]
+        publicKey:
+          type: [string, "null"]
+        mode:
+          type: [string, "null"]
+          enum: [sandbox, production, null]
+      additionalProperties: false
+    VerifyEmailRequest:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          pattern: '^\d{6}$'
+      additionalProperties: false
+    ForgotPasswordRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+      additionalProperties: false
+    ResetPasswordRequest:
+      type: object
+      required: [token, password]
+      properties:
+        token:
+          type: string
+          minLength: 1
+          maxLength: 512
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+      additionalProperties: false
+    PasswordResetResponse:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+          minLength: 1
+      additionalProperties: false
+    UserDirectoryEntry:
+      type: object
+      required: [id, displayName]
+      properties:
+        id:
+          type: string
+          minLength: 1
+        displayName:
+          type: string
+          minLength: 1
+      additionalProperties: false
+    UserDirectoryResponse:
+      type: object
+      required: [users]
+      properties:
+        users:
+          type: array
+          items:
+            $ref: "#/components/schemas/UserDirectoryEntry"
+      additionalProperties: false
+    AdminRejectUserRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+      additionalProperties: false
+    MemberDirectoryEntry:
+      type: object
+      required: [id, fullName, status]
+      properties:
+        id:
+          type: string
+          minLength: 1
+        fullName:
+          type: string
+          minLength: 1
+          maxLength: 200
+        status:
+          type: string
+          enum: [PENDING, ACTIVE, SUSPENDED, CLOSED]
+      additionalProperties: false
+    MemberDirectoryResponse:
+      type: object
+      required: [members]
+      properties:
+        members:
+          type: array
+          items:
+            $ref: "#/components/schemas/MemberDirectoryEntry"
+      additionalProperties: false
+    CoverageClaimSummary:
+      type: object
+      required: [coverageId, productId, planVersionId, planVersion, coverageType, status, coverageStart, coverageEnd, sumInsuredPaise, settledPaise, remainingSumInsuredPaise, deductiblePaise, copayPercent, waitingPeriodDays, claimsEligibleFrom, members]
+      properties:
+        coverageId:
+          type: string
+          minLength: 1
+        productId:
+          type: string
+          minLength: 1
+        planVersionId:
+          type: string
+          minLength: 1
+        planVersion:
+          type: integer
+          minimum: 1
+        coverageType:
+          type: string
+          enum: [INDIVIDUAL, FAMILY_FLOATER]
+        status:
+          $ref: "#/components/schemas/CoverageStatus"
+        coverageStart:
+          type: string
+          format: date
+        coverageEnd:
+          type: string
+          format: date
+        sumInsuredPaise:
+          type: [integer, "null"]
+          minimum: 0
+        settledPaise:
+          type: integer
+          minimum: 0
+        remainingSumInsuredPaise:
+          type: [integer, "null"]
+          minimum: 0
+        deductiblePaise:
+          type: integer
+          minimum: 0
+        copayPercent:
+          type: number
+          minimum: 0
+          maximum: 100
+        waitingPeriodDays:
+          type: integer
+          minimum: 0
+        claimsEligibleFrom:
+          type: [string, "null"]
+          format: date
+        members:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuoteCoveredMember"
+      additionalProperties: false
+    CoverageOpenIntake:
+      type: object
+      required: [coverageId, openClaims, openPriorAuthorizations]
+      properties:
+        coverageId:
+          type: string
+          minLength: 1
+        openClaims:
+          type: integer
+          minimum: 0
+        openPriorAuthorizations:
+          type: integer
+          minimum: 0
+      additionalProperties: false
+    ClaimAdjudicationRequest:
+      type: object
+      properties:
+        dryRun:
+          type: boolean
+      additionalProperties: false
+    AutoAdjudicationOutcome:
+      type: string
+      enum: [APPROVED, PARTIALLY_APPROVED, DENIED, ESCALATED]
+    ClaimAdjudicationResult:
+      type: object
+      required: [claim, outcome, reasons, applied]
+      properties:
+        claim:
+          $ref: "#/components/schemas/Claim"
+        outcome:
+          $ref: "#/components/schemas/AutoAdjudicationOutcome"
+        reasons:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 300
+          maxItems: 20
+        applied:
+          type: boolean
+      additionalProperties: false
+    AdjudicateQueueRequest:
+      type: object
+      properties:
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+      additionalProperties: false
+    WorkflowSubjectType:
+      type: string
+      enum: [CLAIM, PRIOR_AUTHORIZATION]
+    WorkflowRunStatus:
+      type: string
+      enum: [RUNNING, COMPLETED, FAILED]
+    WorkflowStepStatus:
+      type: string
+      enum: [PENDING, SUCCEEDED, FAILED, SKIPPED]
+    WorkflowStepResult:
+      type: object
+      required: [stepId, type, status, summary, detail]
+      properties:
+        stepId:
+          type: string
+          minLength: 1
+          maxLength: 100
+        type:
+          type: string
+          minLength: 1
+          maxLength: 100
+        status:
+          $ref: "#/components/schemas/WorkflowStepStatus"
+        summary:
+          type: [string, "null"]
+          maxLength: 1000
+        detail:
+          type: [object, "null"]
+          additionalProperties: true
+      additionalProperties: false
+    WorkflowRun:
+      type: object
+      required: [id, workflowId, workflowVersion, subjectType, subjectId, memberId, claimId, status, trigger, steps, startedAt, completedAt, createdAt]
+      properties:
+        id:
+          type: string
+          minLength: 1
+        workflowId:
+          type: string
+          minLength: 1
+        workflowVersion:
+          type: integer
+          minimum: 1
+        subjectType:
+          $ref: "#/components/schemas/WorkflowSubjectType"
+        subjectId:
+          type: string
+          minLength: 1
+        memberId:
+          type: [string, "null"]
+          minLength: 1
+        claimId:
+          type: [string, "null"]
+          minLength: 1
+        status:
+          $ref: "#/components/schemas/WorkflowRunStatus"
+        trigger:
+          type: string
+          enum: [EVENT, MANUAL]
+        steps:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkflowStepResult"
+        startedAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: [string, "null"]
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+      additionalProperties: false
+    WorkflowRunsResponse:
+      type: object
+      required: [runs]
+      properties:
+        runs:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkflowRun"
+      additionalProperties: false
+    TriggerWorkflowRequest:
+      type: object
+      required: [claimId]
+      properties:
+        claimId:
+          type: string
+          minLength: 1
+        workflowId:
+          type: string
+          minLength: 1
+      additionalProperties: false
+    TriggerWorkflowResponse:
+      type: object
+      required: [run]
+      properties:
+        run:
+          $ref: "#/components/schemas/WorkflowRun"
+      additionalProperties: false

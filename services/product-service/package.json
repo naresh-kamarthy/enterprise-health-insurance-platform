@@ -1,0 +1,38 @@
+{
+  "name": "@ehim/product-service",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --import @ehim/security/bootstrap --env-file-if-exists=../../.env --watch src/server.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node --import @ehim/security/bootstrap --env-file-if-exists=../../.env dist/server.js",
+    "test": "vitest run src",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "oxlint"
+  },
+  "dependencies": {
+    "@ehim/contracts": "*",
+    "@ehim/observability": "*",
+    "cors": "2.8.6",
+    "express": "5.3.0",
+    "helmet": "9.0.0",
+    "ioredis": "5.8.2",
+    "jose": "6.3.1",
+    "mongoose": "9.13.4",
+    "pino": "10.4.0",
+    "pino-http": "11.0.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/cors": "2.8.19",
+    "@types/express": "5.0.6",
+    "@types/node": "26.6.12",
+    "@types/supertest": "7.2.1",
+    "@vitest/coverage-v8": "^5.1.2",
+    "oxlint": "1.97.0",
+    "supertest": "7.3.2",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}
