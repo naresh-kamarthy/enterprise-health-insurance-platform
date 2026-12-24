@@ -2,6 +2,9 @@ global:
   scrape_interval: 15s
   evaluation_interval: 15s
 
+rule_files:
+  - /etc/prometheus/rules.yml
+
 scrape_configs:
   # Services run on the host (npm run dev:*), not in containers, so scrape
   # through the host gateway. Each service exposes GET /metrics.

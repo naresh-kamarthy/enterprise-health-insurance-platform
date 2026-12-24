@@ -1,35 +1,27 @@
 # Enterprise Health Insurance Management Platform
 
-**Runtime:**
+[![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](apps/web)
+[![Vite](https://img.shields.io/badge/Vite-8.x-646CFF?logo=vite&logoColor=white)](apps/web)
 [![Node](https://img.shields.io/badge/node-%3E%3D22.18-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Express](https://img.shields.io/badge/Express-5.x-000000?logo=express&logoColor=white)](https://expressjs.com/)
-
-**Frontend:**
-[![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](apps/web)
-[![Vite](https://img.shields.io/badge/Vite-8.x-646CFF?logo=vite&logoColor=white)](apps/web)
-
-**Data & Messaging:**
 [![MongoDB](https://img.shields.io/badge/MongoDB-7.x-47A248?logo=mongodb&logoColor=white)](https://www.mongodb.com/)
 [![Redis](https://img.shields.io/badge/Redis-7.x-FF4438?logo=redis&logoColor=white)](https://redis.io/)
 [![Kafka](https://img.shields.io/badge/Apache%20Kafka-3.9-231F20?logo=apachekafka&logoColor=white)](https://kafka.apache.org/)
-
-**Platform & DevOps:**
 [![Docker](https://img.shields.io/badge/docker-compose-2496ED?logo=docker&logoColor=white)](docker-compose.yml)
 [![Kubernetes](https://img.shields.io/badge/Kubernetes-Helm-326CE5?logo=kubernetes&logoColor=white)](deploy/helm/ehim)
 [![Terraform](https://img.shields.io/badge/Terraform-AWS-7B42BC?logo=terraform&logoColor=white)](infra/terraform)
-
-**AI & Quality:**
 [![Gemini AI](https://img.shields.io/badge/Google%20Gemini-AI%20integration-886FBF?logo=googlegemini&logoColor=white)](#tech-stack)
 [![CI](https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?logo=githubactions&logoColor=white)](.github/workflows/ci.yml)
 
-> A secure, production-targeted microservices reference implementation for member and provider health-insurance workflows (India jurisdiction baseline). The `api-gateway` acts as a thin edge reverse proxy and API documentation host, while business rules and domain data remain strictly with their owning services.
+> A secure, production-targeted microservices reference implementation for member and provider health-insurance workflows. The `api-gateway` acts as a thin edge reverse proxy and API documentation host, while business rules and domain data remain strictly with their owning services.
+
+**🌐 Live deployment:** [https://ehim.careshield.com](https://ehim.careshield.com) — AWS EKS (ap-south-1) behind an Application Load Balancer with ACM TLS.
 
 ## Table of Contents
 
 - [Overview](#overview)
 - [Key Features](#key-features)
-- [Screenshots](#screenshots)
 - [Quick Start](#quick-start)
 - [Tech Stack](#tech-stack)
 - [Repository Layout](#repository-layout)
@@ -39,7 +31,7 @@
 - [Testing & Quality Gates](#testing--quality-gates)
 - [Infrastructure & Deployment](#infrastructure--deployment)
 - [CI/CD Pipeline](#cicd-pipeline)
-- [Contributing & Git Workflow](#contributing--git-workflow)
+- [Contributing](#contributing)
 - [Troubleshooting](#troubleshooting)
 - [License](#license)
 
@@ -71,14 +63,6 @@ The platform covers the full health-insurance lifecycle across 11 domain service
 - **Deterministic money handling** — all premiums and claim amounts computed in integer paise, server-side only
 - **AI-assisted claims triage** — optional Gemini-powered risk signals and workflow triage with deterministic fallbacks (advisory only, never auto-decides)
 - **Production-ready platform** — OpenTelemetry tracing, Prometheus metrics, structured logging, Helm charts, Terraform IaC, and a fully automated CI/CD pipeline
-
-## Screenshots
-
-<!-- TODO: capture the web UI (login, dashboard, claims queue) and add to docs/assets/ -->
-
-| Dashboard | Claims Review | Provider Network |
-|---|---|---|
-| _member dashboard_ | _adjudication queue_ | _provider directory_ |
 
 ## Quick Start
 
@@ -113,23 +97,9 @@ cp .env.example .env   # Windows PowerShell: Copy-Item .env.example .env
 |---|---|
 | `MONGODB_URI` | MongoDB connection string with replica-set support |
 | `JWT_ACCESS_SECRET` | Random secret, minimum 32 characters — shared by all token-verifying services |
+| `JWT_PREVIOUS_ACCESS_SECRET` | *(optional)* Previous JWT secret accepted during rotation — see `docs/operations.md` |
 | `FIELD_ENCRYPTION_KEY` | 64-character hex string for AES-256-GCM PII encryption — generate with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
-
-**Common optional variables** (full reference: [`.env.example`](.env.example) — the source of truth):
-
-| Variable | Enables |
-|---|---|
-| `REDIS_URL` | Distributed rate limiting (identity) + product catalogue cache |
-| `KAFKA_BROKERS` | Async domain events via transactional outbox relay |
-| `PAYMENT_PROVIDER=razorpay` + `RAZORPAY_*` | Real payment collection (default: `mock`) |
-| `GEMINI_API_KEY` | AI claims risk signals, triage & document verification |
-| `DOCUMENT_STORAGE_DRIVER=s3` + `S3_*` | Cloud document storage (default: `local`) |
-| `SMTP_URL` | Real password-reset / verification emails (logs links in dev otherwise) |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` | OpenTelemetry trace export |
-| `SECRETS_FILE` / `SECRETS_MANAGER_ARN` | External secret injection before env parsing |
-
-> [!IMPORTANT]
-> Never commit `.env` or production credentials. Do not set `PORT` in `.env` — each service declares its own default port in `src/config/env.ts`.
+| `SECRETS_MANAGER_ARN` / `SECRETS_FILE` | *(optional)* External secret store — see [Secrets management](#infrastructure--deployment) |
 
 ### 3. Run the platform
 
@@ -145,31 +115,12 @@ Then run everything — web app plus all 11 backend services in one terminal:
 npm run dev
 ```
 
-Or run pieces individually:
-
-```powershell
-npm run dev:web        # Vite dev server on :5173 (proxies /api to :3001)
-npm run dev:gateway    # API gateway edge proxy on :3001
-npm run dev:identity   # Identity & auth on :3002
-npm run dev:member     # Member service on :3003
-npm run dev:provider   # Provider service on :3004
-npm run dev:product    # Product catalogue on :3005
-npm run dev:quote      # Quote & rating on :3006
-npm run dev:coverage   # Coverage & policy lifecycle on :3007
-npm run dev:claims     # Claims on :3008
-npm run dev:payments   # Payments on :3009
-npm run dev:finance    # Finance on :3010
-npm run dev:agent      # Agent management on :3011
-```
-
-> `npm run dev` creates demo accounts (`*@demo.local` / `DevPassword123!`) and refuses to run when `NODE_ENV=production`.
-
 ## Tech Stack
 
 - **Language / runtime:** TypeScript 5.x on Node.js `>= 22.18`
 - **API:** Express.js, Zod-validated contracts (`@ehim/contracts`)
 - **Frontend:** React 19 + TypeScript, Vite
-- **Data:** MongoDB 7 (transactions, replica set), Redis 7 (cache/rate limit), Kafka 3.9 KRaft (domain events)
+- **Data:** MongoDB 7 (transactions, replica set), Redis 7 (cache/rate limit), PostgreSQL 17 (finance ledger — see `docs/adr/0001-postgresql-finance-ledger.md`), Kafka 3.9 KRaft (domain events)
 - **Security:** JWT access tokens, rotating refresh tokens (httpOnly cookies), TOTP MFA, AES-256-GCM field-level PII encryption (`@ehim/security`), HMAC deterministic lookup tokens
 - **Observability:** Prometheus metrics, OpenTelemetry tracing, Pino structured logs, Grafana/Loki/Promtail
 - **Payments:** Provider-agnostic port — `mock` and Razorpay adapters, signed webhooks, server-side amount calculation
@@ -202,7 +153,7 @@ infrastructure:
   docker-compose.yml       Local dev stack: Kafka (KRaft), Redis, Prometheus, Grafana, Loki, Promtail
   docker/service.Dockerfile Multi-stage container build template for all services & web
 deployment & monitoring:
-  infra/terraform/         Terraform IaC for AWS (VPC, EKS, RDS/DocumentDB, ElastiCache)
+  infra/terraform/         Terraform IaC for AWS (VPC, EKS, ECR, ElastiCache, RDS PostgreSQL, S3, Secrets Manager, ACM)
   deploy/helm/ehim/        Helm chart for Kubernetes deployment across environments
   monitoring/              Prometheus scrape config, Grafana dashboards/provisioning, Loki & Promtail configs
   .github/workflows/ci.yml CI pipeline: typecheck, lint, test, build, npm audit, Trivy scans
@@ -321,64 +272,63 @@ npm run test:coverage  # Tests with V8 coverage reporting
 
 Integration tests require a MongoDB replica set (transactions) — CI spins up a single-node `mongo:7.0` replica set automatically (see `.github/workflows/ci.yml`).
 
-## Infrastructure & Deployment
+## Infrastructure
 
 - **Containerization:** Multi-stage `docker/service.Dockerfile` (backend services, parameterized via `SERVICE` build-arg) and `apps/web/Dockerfile` (React frontend served via Nginx).
 - **Local Docker Compose:** `docker compose up -d kafka redis prometheus grafana loki promtail` for dependencies; the full stack (gateway, web, all services) is also defined in `docker-compose.yml`.
-- **Kubernetes (Helm):** `deploy/helm/ehim/` — deploy to any cluster with `helm install`.
-- **AWS Terraform:** `infra/terraform/` — VPC, EKS, ElastiCache Redis, DocumentDB/MongoDB.
-- **Monitoring:** Prometheus scrape config, Grafana dashboards/provisioning, Loki & Promtail configs under `monitoring/`.
-- **Guides:** [`docs/deployment.md`](docs/deployment.md) (containers, Kubernetes, Terraform), [`docs/eventing.md`](docs/eventing.md) (topics, guarantees, replay runbook), [`docs/PROJECT_WORKFLOW.md`](docs/PROJECT_WORKFLOW.md) (delivery plan).
+- **Kubernetes (Helm):** `deploy/helm/ehim/` — deploy to any cluster with `helm install`; `values-prod.yaml` targets AWS (ALB ingress + ACM + Secrets Manager).
+- **AWS Terraform:** `infra/terraform/` — VPC, EKS, ECR, ElastiCache Redis, RDS PostgreSQL, S3, Secrets Manager, ACM certificate.
+- **AWS architecture:** [`docs/aws-architecture.md`](docs/aws-architecture.md) — topology, component mapping, provisioning order, required CI variables.
+- **Monitoring:** Prometheus scrape config + alert rules, Grafana dashboards/provisioning, Loki & Promtail configs under `monitoring/`.
+- **Guides:** [`docs/deployment.md`](docs/deployment.md) (containers, Kubernetes, Terraform), [`docs/eventing.md`](docs/eventing.md) (topics, guarantees, replay runbook), [`docs/operations.md`](docs/operations.md) (alerts, backup/restore, DR, secret rotation), [`docs/security.md`](docs/security.md) (OWASP mappings), [`docs/PROJECT_WORKFLOW.md`](docs/PROJECT_WORKFLOW.md) (delivery plan).
 
 ## CI/CD Pipeline
 
-`.github/workflows/ci.yml` runs on every push to `main` and every pull request:
+Two GitHub Actions workflows under `.github/workflows/`:
 
-| Job | What it does |
+**`ci.yml`** — runs on every push and pull request:
+
+| Job | Steps |
 |---|---|
-| `verify` | `npm ci` → build packages → typecheck → lint → integration tests against a MongoDB replica set → build all workspaces |
-| `dependency-scan` | `npm audit --audit-level=critical` + Trivy filesystem scan (CRITICAL/HIGH) |
-| `images` | Matrix build of all 11 service images + Trivy image scan per service |
-| `web-image` | Build & scan the web image |
+| `verify` | `npm ci` → build shared packages → `typecheck` → `lint` → `test` (single-node MongoDB replica set, matching Atlas transaction semantics) → `build` |
+| `dependency-scan` | `npm audit --audit-level=critical` + Trivy filesystem scan |
+| `images` | Builds all 12 images (Docker layer cache) + Trivy image scan per image |
 
-## Contributing & Git Workflow
+**`deploy.yml`** — runs on push to `main` (requires repo variables; see [`docs/aws-architecture.md`](docs/aws-architecture.md)):
 
-We follow industry-standard practices — please adhere to them in pull requests:
+1. Authenticates to AWS via **GitHub OIDC** (no stored credentials) using the `ehim-github-deploy` IAM role
+2. Builds and pushes all 12 images to ECR tagged with the commit SHA
+3. `helm upgrade --install ehim deploy/helm/ehim -f values-prod.yaml` against the EKS cluster — gated by the `production` environment (supports required reviewers)
 
-### Branching
+## Contributing
 
-- `main` is protected and always deployable. Never commit directly to `main`.
-- Branch naming: `feat/<scope>-<short-desc>`, `fix/<scope>-<short-desc>`, `chore/<desc>`, `docs/<desc>` (e.g., `feat/claims-prior-auth`).
+1. Fork the repository and create a feature branch: `git checkout -b feat/<short-description>`
+2. Keep changes scoped — one concern per PR; follow the feature-first module layout described above
+3. Before opening a PR, run the full verification suite (`npm test`, `npm run typecheck`, `npm run lint`, `npm run build`) — CI will reject anything that fails
+4. Write or update co-located `*.test.ts` coverage for new business logic; integration tests must pass against a MongoDB replica set
+5. Open a pull request with a clear description of the change and any operational impact (new env vars, migrations, event schema changes)
 
-### Commits
+**Conventions:**
 
-Use [Conventional Commits](https://www.conventionalcommits.org/):
-
-```text
-<type>(<scope>): <subject>
-
-<body — explain why, not what>
-```
-
-Types: `feat`, `fix`, `chore`, `docs`, `refactor`, `test`, `perf`, `ci`. Scope is typically the service or package name (e.g., `feat(claims-service): add prior-auth expiry sweep`).
-
-### Pull requests
-
-1. Keep PRs small and focused; one logical change per PR.
-2. Ensure `npm run typecheck`, `npm run lint`, `npm test`, and `npm run build` pass locally.
-3. Never commit secrets, `.env` files, or credentials — CI secret scanning and Trivy will flag them.
-4. Update `docs/api/openapi.yaml` and shared `packages/contracts` schemas when changing API surfaces.
-5. New domain behavior requires tests co-located with the module (`*.test.ts`).
-
-Questions or issues? Open a GitHub issue — for security vulnerabilities, contact the maintainers privately instead (see [Security & Compliance](#security--compliance)).
+- Commits: conventional-style prefixes (`feat:`, `fix:`, `chore:`, `docs:`)
+- Shared API shapes belong in `packages/contracts`; cross-service logic in `packages/*` — never import another service's internals
+- New environment variables must be added to `config/env.ts` (Zod schema), `.env.example`, `docker-compose.yml`, and the Helm `configmap.yaml`
+- Domain events require a schema version bump in `@ehim/eventing` and a note in `docs/eventing.md`
 
 ## Troubleshooting
 
 | Symptom | Likely cause / fix |
 |---|---|
-| `npm run dev` fails on package build | Shared packages must build first — the script handles it; if manual, run `npm run build:packages` |
-| Tests fail with transaction errors | `MONGODB_URI` must point to a **replica set** (Atlas or `rs.initiate` locally) |
-| `ACCOUNT_NOT_APPROVED` on API calls | Approve the seeded/demo user via `POST /api/v1/admin/users/:id/approve` as `PLATFORM_ADMIN` |
-| Kafka consumers not receiving events | Start infra: `docker compose up -d kafka`; verify `KAFKA_BROKERS` in `.env` |
-| PII decryption errors | `FIELD_ENCRYPTION_KEY` changed or mismatched — encrypted data is unrecoverable without the original key |
-| Port already in use | Each service has a fixed default port; stop conflicting processes or override via service `env.ts` config |
+| Tests fail with transaction errors | MongoDB must be a **replica set** — local `mongo:7.0` needs `--replSet` + `rs.initiate()`; CI handles this automatically |
+| `MONGODB_URI` connection refused | Atlas IP allowlist must include your IP (or `0.0.0.0/0` for dev); for EKS, add the NAT gateway EIP |
+| Service exits on startup with env validation error | A required variable is missing/invalid — check the Zod error message; compare with `.env.example` |
+| `FIELD_ENCRYPTION_KEY` errors / unreadable PII | The key must be the **same 64-hex value** used when data was encrypted — it cannot be rotated without re-encrypting |
+| Login returns `ACCOUNT_NOT_APPROVED` | New self-registered accounts start `PENDING` — approve via `POST /api/v1/admin/users/:id/approve` as `PLATFORM_ADMIN` |
+| Rate-limited unexpectedly | Redis-backed edge limiter: 600 req/min/IP global, 120 req/min on `/api/v1/auth`; raises `REDIS_URL` fallback to per-process memory when Redis is down |
+| Kafka events not flowing | `KAFKA_BROKERS` unset → services log "eventing disabled" and continue; check `docker compose up kafka` and broker reachability |
+| Docker build fails on web typecheck | Run `npm run build` once locally — `apps/web` `tsc -b` requires built workspace packages |
+| Port already in use | Each service has a fixed port (3001–3011); stop conflicting processes or override via env where supported |
+
+## License
+
+This project is licensed under the [MIT License](LICENSE) — see the [LICENSE](LICENSE) file for details.

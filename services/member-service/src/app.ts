@@ -47,10 +47,10 @@ function createApp() {
 
   const observability = createObservability('member-service')
   app.use(observability.httpMiddleware)
-    app.get('/health', (_request, response) => {
+  app.get('/health', (_request, response) => {
     response.status(200).json({ status: 'ok' })
   })
-app.get('/metrics', async (_request, response) => {
+  app.get('/metrics', async (_request, response) => {
     const { body, contentType } = await observability.metrics()
     response.setHeader('content-type', contentType)
     response.send(body)

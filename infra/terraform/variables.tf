@@ -64,7 +64,13 @@ variable "redis_node_type" {
 }
 
 variable "domain_name" {
-  description = "Public hostname served by the ingress (e.g. ehim.example.com)."
+  description = "Public hostname served by the ingress (e.g. ehim.careshield.com)."
+  type        = string
+  default     = ""
+}
+
+variable "route53_zone_id" {
+  description = "Route53 hosted zone ID for the domain. When set together with domain_name, ACM DNS validation records are managed automatically. Leave empty to create validation records manually from terraform output."
   type        = string
   default     = ""
 }

@@ -8,6 +8,7 @@ const envSchema = z.object({
     .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
     .default('info'),
   JWT_ACCESS_SECRET: z.string().min(32),
+  JWT_PREVIOUS_ACCESS_SECRET: z.string().min(32).optional(),
   FIELD_ENCRYPTION_KEY: z.string().min(1),
   MONGODB_URI: z.string().min(1).optional(),
   MEMBER_SERVICE_URL: z.url().default('http://localhost:3003'),

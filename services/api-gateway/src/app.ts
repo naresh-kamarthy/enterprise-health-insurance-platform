@@ -8,6 +8,7 @@ import { errorHandler, notFoundHandler } from './platform/http.ts'
 import { logger } from './platform/logger.ts'
 import { createOpenApiRouter } from './platform/openapi.ts'
 import { proxyTo, proxyWebhookRaw } from './platform/proxy.ts'
+import { authEdgeRateLimit, edgeRateLimit } from './platform/rateLimit.ts'
 
 export interface GatewayServiceUrls {
   identity: string
@@ -63,6 +64,12 @@ export function createApp(serviceUrls?: Partial<GatewayServiceUrls>) {
     }),
   )
 
+  // Edge rate limiting before any proxying: a generous global ceiling plus a
+  // tighter limit on the authentication surface. Counters are shared across
+  // replicas via Redis when REDIS_URL is configured.
+  app.use(edgeRateLimit)
+  app.use('/api/v1/auth', authEdgeRateLimit)
+
   // Document uploads carry base64 file content; allow a larger body only here.
   app.use('/api/v1/documents', express.json({ limit: '12mb' }))
 
@@ -101,10 +108,10 @@ export function createApp(serviceUrls?: Partial<GatewayServiceUrls>) {
 
   const observability = createObservability('api-gateway')
   app.use(observability.httpMiddleware)
-    app.get('/health', (_request, response) => {
+  app.get('/health', (_request, response) => {
     response.status(200).json({ status: 'ok' })
   })
-app.get('/metrics', async (_request, response) => {
+  app.get('/metrics', async (_request, response) => {
     const { body, contentType } = await observability.metrics()
     response.setHeader('content-type', contentType)
     response.send(body)

@@ -1,0 +1,47 @@
+# Production overrides for AWS (EKS + ALB ingress controller + MSK +
+# ElastiCache + RDS + Secrets Manager). Deploy-time values (domain, image
+# tag, managed-service endpoints, secrets ARN) are injected with --set by
+# .github/workflows/deploy.yml — see docs/deployment.md.
+
+global:
+  imageTag: "" # set to the git SHA being deployed
+  domain: ehim.careshield.com # override via --set global.domain=...
+  clusterIssuer: letsencrypt-prod
+  clusterIssuerEmail: ops@careshield.com
+
+config:
+  WEB_ORIGIN: https://ehim.careshield.com # keep in sync with global.domain
+  # Managed service endpoints — override via --set at deploy time:
+  #   config.KAFKA_BROKERS  -> MSK cluster bootstrap servers
+  #   config.REDIS_URL      -> ElastiCache primary endpoint (rediss://)
+  #   config.S3_BUCKET      -> documents bucket from terraform output
+  KAFKA_BROKERS: ""
+  REDIS_URL: ""
+  OTEL_EXPORTER_OTLP_ENDPOINT: ""
+  S3_BUCKET: ""
+  S3_REGION: ap-south-1
+
+ingress:
+  className: alb
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/healthcheck-path: /health
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP":80},{"HTTPS":443}]'
+    alb.ingress.kubernetes.io/ssl-redirect: "443"
+    alb.ingress.kubernetes.io/success-codes: 200-399
+    # TLS: the ALB terminates TLS with the ACM certificate ARN passed at
+    # deploy time (terraform output acm_certificate_arn → vars.ACM_CERT_ARN
+    # → --set ingress.annotations.alb\.ingress\.kubernetes\.io/certificate-arn).
+    # alb.ingress.kubernetes.io/wafv2-acl-arn: ""
+    # Null out nginx-controller annotations inherited from values.yaml —
+    # the ALB controller ignores them, but keeping the manifest clean.
+    nginx.ingress.kubernetes.io/proxy-body-size: null
+    nginx.ingress.kubernetes.io/proxy-read-timeout: null
+  tls:
+    enabled: true
+    secretName: ehim-tls
+
+secretsManager:
+  arn: "" # set via --set secretsManager.arn=<terraform output>
+  region: ap-south-1

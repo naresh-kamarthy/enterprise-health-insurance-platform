@@ -94,4 +94,7 @@ EXPOSE 3000
 
 # PORT is set per-service via environment; the default lives in
 # src/config/env.ts compiled into dist.
-CMD ["node", "--env-file-if-exists=../../.env", "dist/server.js"]
+# --import @ehim/security/bootstrap hydrates secrets from SECRETS_FILE /
+# AWS Secrets Manager before the env schema parses (matches the npm
+# dev/start scripts). Real env vars always take precedence.
+CMD ["node", "--import", "@ehim/security/bootstrap", "--env-file-if-exists=../../.env", "dist/server.js"]

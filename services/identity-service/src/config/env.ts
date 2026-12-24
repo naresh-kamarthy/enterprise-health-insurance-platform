@@ -8,6 +8,7 @@ export const envSchema = z.object({
     .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
     .default('info'),
   JWT_ACCESS_SECRET: z.string().min(32),
+  JWT_PREVIOUS_ACCESS_SECRET: z.string().min(32).optional(),
   FIELD_ENCRYPTION_KEY: z.string().min(1),
   ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
   REFRESH_TOKEN_TTL_SECONDS: z.coerce.number().int().min(3600).max(2_592_000).default(604_800),

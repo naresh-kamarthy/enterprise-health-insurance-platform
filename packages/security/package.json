@@ -13,6 +13,10 @@
     "./bootstrap": {
       "types": "./dist/bootstrap.d.ts",
       "import": "./dist/bootstrap.js"
+    },
+    "./abac": {
+      "types": "./dist/abac.d.ts",
+      "import": "./dist/abac.js"
     }
   },
   "scripts": {

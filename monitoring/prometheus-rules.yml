@@ -1,0 +1,66 @@
+# Prometheus alerting rules for the ehim platform.
+# Route these to Alertmanager/PagerDuty/Opsgenie in production — see
+# docs/operations.md for the alert catalog and runbooks.
+groups:
+  - name: ehim-availability
+    rules:
+      - alert: EhimsServiceDown
+        expr: up{job=~"ehim-services.*"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "ehim service {{ $labels.instance }} is not scrapeable"
+          description: "Prometheus has failed to scrape {{ $labels.instance }} for 2m. Check pod/container health and the /health endpoint."
+
+      - alert: EhimsHighErrorRate
+        expr: |
+          sum by (service) (rate(ehim_http_requests_total{status=~"5.."}[5m]))
+            / clamp_min(sum by (service) (rate(ehim_http_requests_total[5m])), 0.001) > 0.05
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "ehim {{ $labels.service }} 5xx rate above 5%"
+          description: "More than 5% of requests to {{ $labels.service }} returned 5xx over the last 10 minutes."
+
+      - alert: EhimsHighLatencyP95
+        expr: |
+          histogram_quantile(0.95,
+            sum by (service, le) (rate(ehim_http_request_duration_seconds_bucket[5m]))
+          ) > 2
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "ehim {{ $labels.service }} p95 latency above 2s"
+          description: "95th-percentile request latency for {{ $labels.service }} exceeded 2s for 10 minutes."
+
+      - alert: EhimsInstanceDown
+        expr: absent(up{job=~"ehim-services.*"})
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "No ehim service targets are being scraped"
+          description: "Prometheus sees zero ehim-services targets — the whole stack or the scrape config is down."
+
+  - name: ehim-resources
+    rules:
+      - alert: EhimsHighMemory
+        expr: process_resident_memory_bytes{job=~"ehim-services.*"} / 1024 / 1024 / 1024 > 1.5
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "ehim {{ $labels.instance }} RSS above 1.5GiB"
+          description: "Resident memory for {{ $labels.instance }} has exceeded 1.5GiB for 15 minutes."
+
+      - alert: EhimsHighCpu
+        expr: rate(process_cpu_seconds_total{job=~"ehim-services.*"}[5m]) > 0.8
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "ehim {{ $labels.instance }} CPU above 80%"
+          description: "CPU utilization for {{ $labels.instance }} has exceeded 80% for 15 minutes."

@@ -38,7 +38,7 @@ module "eks" {
   version = "~> 20.24"
 
   cluster_name    = var.cluster_name
-  cluster_version = "1.30"
+  cluster_version = "1.33"
 
   cluster_endpoint_public_access = true
   # Restrict to your office/VPN CIDRs in production:
@@ -149,21 +149,18 @@ resource "aws_iam_role_policy_attachment" "lb_controller" {
   policy_arn = "arn:aws:iam::aws:policy/ElasticLoadBalancingFullAccess"
 }
 
-resource "aws_eks_addon" "lb_controller" {
-  cluster_name                = module.eks.cluster_name
-  addon_name                  = "aws-load-balancer-controller"
-  resolve_conflicts_on_create = "OVERWRITE"
-  resolve_conflicts_on_update = "OVERWRITE"
-
-  service_account_role_arn = aws_iam_role.lb_controller.arn
-
-  configuration_values = jsonencode({
-    clusterName = var.cluster_name
-    serviceAccount = {
-      create = true
-    }
-  })
-}
+# NOTE: the AWS Load Balancer Controller is NOT an EKS-managed addon — it is
+# installed via Helm after cluster creation (see docs/deployment.md →
+# "Cluster add-ons"). The IAM role above is what the controller's service
+# account assumes via IRSA.
+#
+#   helm repo add eks https://aws.github.io/eks-charts
+#   helm install aws-load-balancer-controller eks/aws-load-balancer-controller \
+#     -n kube-system \
+#     --set clusterName=${var.cluster_name} \
+#     --set serviceAccount.create=true \
+#     --set serviceAccount.name=aws-load-balancer-controller \
+#     --set serviceAccount.annotations.eks\.amazonaws\.com/role-arn=${aws_iam_role.lb_controller.arn}
 
 # ---------------------------------------------------------------------------
 # Container registry — one ECR repository per deployable image.
@@ -198,8 +195,10 @@ resource "aws_ecr_repository" "service" {
 }
 
 resource "aws_ecr_lifecycle_policy" "service" {
-  for_each   = aws_ecr_repository.service
-  repository = each.value.name
+  for_each   = toset(local.images)
+  repository = each.value
+
+  depends_on = [aws_ecr_repository.service]
 
   policy = jsonencode({
     rules = [
@@ -363,6 +362,73 @@ resource "aws_iam_role_policy" "documents_access" {
 }
 
 # ---------------------------------------------------------------------------
+# RDS PostgreSQL — relational store for the finance ledger domain
+# (double-entry bookkeeping). MongoDB remains the system of record for
+# document/operational stores; see docs/adr/0001.
+# ---------------------------------------------------------------------------
+resource "aws_db_subnet_group" "postgres" {
+  name       = "${var.cluster_name}-postgres"
+  subnet_ids = module.vpc.private_subnets
+}
+
+resource "aws_security_group" "postgres" {
+  name        = "${var.cluster_name}-postgres"
+  description = "RDS PostgreSQL - EKS nodes only"
+  vpc_id      = module.vpc.vpc_id
+
+  ingress {
+    description     = "Postgres from EKS node security group"
+    from_port       = 5432
+    to_port         = 5432
+    protocol        = "tcp"
+    security_groups = [module.eks.node_security_group_id]
+  }
+
+  egress {
+    from_port   = 0
+    to_port     = 0
+    protocol    = "-1"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+}
+
+resource "random_password" "postgres" {
+  length  = 32
+  special = false
+}
+
+resource "aws_db_instance" "postgres" {
+  identifier = "${var.cluster_name}-postgres"
+
+  engine         = "postgres"
+  engine_version = "17"
+  # db.t4g.micro + 20GB stays inside the AWS free tier (750h/mo, 20GB) for
+  # non-prod; prod gets a larger instance and storage headroom.
+  instance_class = var.environment == "prod" ? "db.t4g.medium" : "db.t4g.micro"
+
+  allocated_storage     = var.environment == "prod" ? 50 : 20
+  max_allocated_storage = var.environment == "prod" ? 200 : 100
+  storage_type          = "gp3"
+  storage_encrypted     = true
+
+  db_name  = "ehim"
+  username = "ehim_admin"
+  password = random_password.postgres.result
+
+  db_subnet_group_name   = aws_db_subnet_group.postgres.name
+  vpc_security_group_ids = [aws_security_group.postgres.id]
+  publicly_accessible    = false
+  multi_az               = var.environment == "prod"
+
+  backup_retention_period   = var.environment == "prod" ? 14 : 1
+  deletion_protection       = var.environment == "prod"
+  skip_final_snapshot       = var.environment != "prod"
+  final_snapshot_identifier = var.environment == "prod" ? "${var.cluster_name}-postgres-final" : null
+
+  performance_insights_enabled = var.environment == "prod"
+}
+
+# ---------------------------------------------------------------------------
 # Secrets Manager — shell secret populated out-of-band; the chart's
 # secretsManager.arn points services at it via @ehim/security/bootstrap.
 # ---------------------------------------------------------------------------
@@ -386,4 +452,77 @@ resource "aws_secretsmanager_secret_version" "ehim" {
   lifecycle {
     ignore_changes = [secret_string]
   }
+}
+
+# ---------------------------------------------------------------------------
+# ACM certificate — DNS-validated cert for the public ingress hostname.
+# The AWS Load Balancer Controller requires an ACM ARN (it cannot use
+# cert-manager secrets), so values-prod.yaml wires this via the
+# alb.ingress.kubernetes.io/certificate-arn annotation at deploy time.
+#
+# Set domain_name to enable. If route53_zone_id is also set, validation
+# records are created automatically; otherwise terraform outputs them for
+# manual DNS creation.
+# ---------------------------------------------------------------------------
+resource "aws_acm_certificate" "ehim" {
+  count = var.domain_name != "" ? 1 : 0
+
+  domain_name       = var.domain_name
+  validation_method = "DNS"
+
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+resource "aws_route53_record" "cert_validation" {
+  for_each = var.domain_name != "" && var.route53_zone_id != "" ? {
+    for dvo in aws_acm_certificate.ehim[0].domain_validation_options : dvo.domain_name => {
+      name   = dvo.resource_record_name
+      record = dvo.resource_record_value
+      type   = dvo.resource_record_type
+    }
+  } : {}
+
+  allow_overwrite = true
+  name            = each.value.name
+  records         = [each.value.record]
+  ttl             = 60
+  type            = each.value.type
+  zone_id         = var.route53_zone_id
+}
+
+resource "aws_acm_certificate_validation" "ehim" {
+  count = var.domain_name != "" && var.route53_zone_id != "" ? 1 : 0
+
+  certificate_arn         = aws_acm_certificate.ehim[0].arn
+  validation_record_fqdns = [for record in aws_route53_record.cert_validation : record.fqdn]
+}
+
+# ---------------------------------------------------------------------------
+# Cluster access — grant the deploying IAM identity cluster-admin so
+# kubectl/helm work without manual access-entry setup.
+# ---------------------------------------------------------------------------
+data "aws_caller_identity" "current" {}
+
+data "aws_iam_user" "deployer" {
+  user_name = element(split("/", data.aws_caller_identity.current.arn), 1)
+}
+
+resource "aws_eks_access_entry" "deployer" {
+  cluster_name  = module.eks.cluster_name
+  principal_arn = data.aws_iam_user.deployer.arn
+  type          = "STANDARD"
+}
+
+resource "aws_eks_access_policy_association" "deployer_admin" {
+  cluster_name  = module.eks.cluster_name
+  principal_arn = data.aws_iam_user.deployer.arn
+  policy_arn    = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
+
+  access_scope {
+    type = "cluster"
+  }
+
+  depends_on = [aws_eks_access_entry.deployer]
 }

@@ -28,6 +28,12 @@ export const envSchema = z.object({
   // terminated upstream and these stay unset.
   TLS_CERT_PATH: z.string().min(1).optional(),
   TLS_KEY_PATH: z.string().min(1).optional(),
+  // Optional Redis for the distributed edge rate limiter. When unset the
+  // gateway falls back to per-process in-memory counters.
+  REDIS_URL: z.url().optional(),
+  EDGE_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).default(60_000),
+  EDGE_RATE_LIMIT_MAX: z.coerce.number().int().min(10).default(600),
+  AUTH_EDGE_RATE_LIMIT_MAX: z.coerce.number().int().min(10).default(120),
   OTEL_EXPORTER_OTLP_ENDPOINT: z.url().optional(),
 })
 

@@ -43,7 +43,7 @@ versions in deployed environments; record compatibility and upgrade decisions.
 
 The platform has completed vertical slices across all core business domains:
 
-- **Phase 0 — Scope and domain discovery:** Completed. Target jurisdiction (India baseline), user roles, health plan structures, claims workflows, and synthetic data boundaries defined.
+- **Phase 0 — Scope and domain discovery:** Completed. User roles, health plan structures, claims workflows, and synthetic data boundaries defined.
 - **Phase 1 — Architecture and engineering foundation:** Completed. Strict bounded contexts defined across 11 microservices (`api-gateway`, `identity`, `member`, `provider`, `product`, `quote`, `coverage`, `claims`, `payments`, `finance`, `agent`) and 4 shared packages (`contracts`, `eventing`, `observability`, `security`).
 - **Phase 2 — Secure platform and delivery foundation:** Completed. React 19 + Vite frontend, Express/TypeScript microservices, OpenAPI 3.1 gateway, JWT auth with refresh rotation and TOTP MFA, RBAC/resource authorization, MongoDB Atlas persistence, Redis caching/rate limiting, Kafka eventing, S3-compatible document storage, and GitHub Actions CI/CD pipeline.
 - **Phase 3 — Customer, product, rating, and policy slice:** Completed. Member profiles and dependents, provider directory, health plan catalogue with versioned benefit/eligibility/premium rules, deterministic premium quotes in integer paise, underwriting referral queue, quote-to-coverage binding with consent capture, idempotent enrollment, renewal scheduling (30/7/1 day notices), cancellations, and reinstatements.

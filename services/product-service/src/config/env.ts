@@ -8,6 +8,7 @@ export const envSchema = z.object({
     .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
     .default('info'),
   JWT_ACCESS_SECRET: z.string().min(32),
+  JWT_PREVIOUS_ACCESS_SECRET: z.string().min(32).optional(),
   MONGODB_URI: z.string().min(1).optional(),
   REDIS_URL: z.url().optional(),
   MONGODB_DB_NAME: z.string().min(1).default('ehim'),

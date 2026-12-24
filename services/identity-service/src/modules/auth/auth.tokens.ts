@@ -4,6 +4,10 @@ import { env } from '../../config/env.ts'
 
 const secret = new TextEncoder().encode(env.JWT_ACCESS_SECRET)
 const mfaSecret = new TextEncoder().encode(`${env.JWT_ACCESS_SECRET}:mfa`)
+const verifySecrets = [env.JWT_ACCESS_SECRET, env.JWT_PREVIOUS_ACCESS_SECRET]
+  .filter((value): value is string => typeof value === 'string' && value.length > 0)
+  .map((value) => new TextEncoder().encode(value))
+const JWT_VERIFY_OPTIONS = { issuer: 'ehim-api', audience: 'ehim-web' } as const
 
 export async function createAccessToken(principal: Principal) {
   return new SignJWT({
@@ -24,10 +28,16 @@ export async function createAccessToken(principal: Principal) {
 
 export async function verifyAccessToken(token: string): Promise<Principal | null> {
   try {
-    const { payload } = await jwtVerify(token, secret, {
-      issuer: 'ehim-api',
-      audience: 'ehim-web',
-    })
+    let payload: Awaited<ReturnType<typeof jwtVerify>>['payload'] | null = null
+    for (const key of verifySecrets) {
+      try {
+        ;({ payload } = await jwtVerify(token, key, JWT_VERIFY_OPTIONS))
+        break
+      } catch {
+        // try the next configured secret
+      }
+    }
+    if (!payload) return null
 
     if (!payload.sub || typeof payload.sub !== 'string') return null
     if (!Array.isArray(payload.roles) || !payload.roles.every((role) => typeof role === 'string')) {

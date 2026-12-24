@@ -3,16 +3,29 @@ import { jwtVerify } from 'jose'
 import { principalProfileSchema, type PlatformRole, type Principal } from '@ehim/contracts'
 import { env } from '../config/env.ts'
 
-const secret = new TextEncoder().encode(env.JWT_ACCESS_SECRET)
+const jwtSecrets = [env.JWT_ACCESS_SECRET, env.JWT_PREVIOUS_ACCESS_SECRET]
+  .filter((value): value is string => typeof value === 'string' && value.length > 0)
+  .map((value) => new TextEncoder().encode(value))
+
+const JWT_VERIFY_OPTIONS = { issuer: 'ehim-api', audience: 'ehim-web' } as const
+
+async function verifyJwt(token: string) {
+  let lastError: unknown = null
+  for (const secret of jwtSecrets) {
+    try {
+      return await jwtVerify(token, secret, JWT_VERIFY_OPTIONS)
+    } catch (error) {
+      lastError = error
+    }
+  }
+  throw lastError
+}
 
 export type AuthenticatedRequest = Request & { principal?: Principal }
 
 export async function verifyAccessToken(token: string): Promise<Principal | null> {
   try {
-    const { payload } = await jwtVerify(token, secret, {
-      issuer: 'ehim-api',
-      audience: 'ehim-web',
-    })
+    const { payload } = await verifyJwt(token)
 
     if (!payload.sub || typeof payload.sub !== 'string') return null
     if (!Array.isArray(payload.roles) || !payload.roles.every((role) => typeof role === 'string')) {

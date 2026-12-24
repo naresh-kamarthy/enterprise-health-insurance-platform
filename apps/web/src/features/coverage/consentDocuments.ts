@@ -37,7 +37,7 @@ export const CONSENT_DOCUMENT_CONTENT: Record<ConsentKind, ConsentDocumentSectio
     },
     {
       heading: '5. Governing law',
-      body: 'These terms are governed by the laws of India. Disputes are subject to the jurisdiction of the competent courts in India.',
+      body: 'These terms are governed by the laws. Disputes are subject to the jurisdiction of the competent courts in India.',
     },
   ],
   PRIVACY_NOTICE: [

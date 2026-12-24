@@ -14,7 +14,7 @@ global:
   imageRegistry: ""
   imagePullPolicy: IfNotPresent
   # Public hostname the ingress serves (web SPA + /api gateway proxy).
-  domain: ehim.example.com
+  domain: ehim.careshield.com
   # Cluster issuer for the TLS certificate (cert-manager). Empty disables
   # cert-manager integration — terminate TLS at the ALB/ingress instead.
   clusterIssuer: ""
@@ -26,7 +26,7 @@ global:
 config:
   NODE_ENV: production
   LOG_LEVEL: info
-  WEB_ORIGIN: https://ehim.example.com
+  WEB_ORIGIN: https://ehim.careshield.com
   AUTH_COOKIE_SECURE: "true"
   # Managed services reachable from the cluster. Override per environment.
   KAFKA_BROKERS: kafka:9092
