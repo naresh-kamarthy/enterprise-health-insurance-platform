@@ -38,15 +38,23 @@ command -v certbot >/dev/null 2>&1 || exit 0
         sleep 2
     done
 
-    if [ -d /etc/letsencrypt/live ]; then
-        certbot renew --quiet || true
-    else
-        domain_args=""
-        for d in $TLS_DOMAINS; do domain_args="$domain_args -d $d"; done
-        certbot certonly --webroot -w "$ACME_WEBROOT" $domain_args \
-            --agree-tos --register-unsafely-without-email --non-interactive \
-            --keep-until-expiring || true
-    fi
+    domain_args=""
+    for d in $TLS_DOMAINS; do domain_args="$domain_args -d $d"; done
+
+    # Retry: during a rollout the previous pod may still be a healthy NLB
+    # target and can answer the ACME challenge incorrectly.
+    attempt=0
+    while [ "$attempt" -lt 5 ]; do
+        if [ -d /etc/letsencrypt/live ]; then
+            certbot renew --quiet && break || true
+        else
+            certbot certonly --webroot -w "$ACME_WEBROOT" $domain_args \
+                --agree-tos --register-unsafely-without-email --non-interactive \
+                --keep-until-expiring && break || true
+        fi
+        attempt=$((attempt + 1))
+        sleep 30
+    done
 
     first_domain=$(echo "$TLS_DOMAINS" | awk '{print $1}')
     cert_dir="/etc/letsencrypt/live/$first_domain"
