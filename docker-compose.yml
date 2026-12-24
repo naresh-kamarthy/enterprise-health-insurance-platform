@@ -149,6 +149,10 @@ services:
         VITE_MEMBER_SERVICE_URL: ${VITE_MEMBER_SERVICE_URL:-http://localhost:3003}
     ports:
       - '8080:80'
+    environment:
+      # Docker embedded DNS for the nginx /api -> gateway proxy resolver.
+      EHIM_NGINX_RESOLVER: 127.0.0.11
+      EHIM_GATEWAY_UPSTREAM: http://gateway:3001
     depends_on:
       - gateway
 

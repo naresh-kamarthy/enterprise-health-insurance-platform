@@ -194,7 +194,12 @@ services:
     resources:
       requests: { cpu: 50m, memory: 128Mi }
       limits: { cpu: 500m, memory: 256Mi }
-    env: {}
+    env:
+      # kube-dns ClusterIP — cluster-specific; override for other clusters.
+      # Used by nginx.conf's resolver for the /api -> api-gateway proxy.
+      EHIM_NGINX_RESOLVER: "172.20.0.10"
+      # Service DNS name differs from compose (`gateway`).
+      EHIM_GATEWAY_UPSTREAM: "http://api-gateway:3001"
     ingressPath: /
     ingressPathType: Prefix
 

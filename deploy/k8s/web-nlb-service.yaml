@@ -1,0 +1,34 @@
+# Static-IP Network Load Balancer for the web tier.
+#
+# The ALB ingress cannot have a static IP, so this NLB fronts the `web`
+# pods directly on port 80. nginx inside the web pod proxies /api to the
+# api-gateway service, so one port exposes the whole platform — matching
+# the "https://<ip>/path" style deployment used previously.
+#
+# Requires two EIPs (one per subnet/AZ) listed in
+# `aws-load-balancer-eip-allocations`. Cross-zone load balancing is enabled
+# so the single-replica pod is reachable through either EIP.
+#
+# Apply: kubectl apply -f deploy/k8s/web-nlb-service.yaml -n ehim
+# (replace `ehim` namespace and EIP allocation IDs for other environments)
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-nlb
+  namespace: ehim
+  annotations:
+    service.beta.kubernetes.io/aws-load-balancer-type: external
+    service.beta.kubernetes.io/aws-load-balancer-scheme: internet-facing
+    service.beta.kubernetes.io/aws-load-balancer-nlb-target-type: ip
+    service.beta.kubernetes.io/aws-load-balancer-name: ehim-web-nlb
+    service.beta.kubernetes.io/aws-load-balancer-cross-zone-load-balancing-enabled: "true"
+    # One EIP per public subnet — count must match the subnet count.
+    service.beta.kubernetes.io/aws-load-balancer-eip-allocations: eipalloc-01324c412310bcf7b,eipalloc-0aa7788e16ff0d263
+spec:
+  type: LoadBalancer
+  selector:
+    app.kubernetes.io/component: web
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80

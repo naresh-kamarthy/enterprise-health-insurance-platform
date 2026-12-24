@@ -16,7 +16,7 @@
 
 > A secure, production-targeted microservices reference implementation for member and provider health-insurance workflows. The `api-gateway` acts as a thin edge reverse proxy and API documentation host, while business rules and domain data remain strictly with their owning services.
 
-**🌐 Live deployment:** [https://ehim.careshield.com](https://ehim.careshield.com) — AWS EKS (ap-south-1) behind an Application Load Balancer with ACM TLS.
+**🌐 Live deployment:** [http://13.204.190.235](http://13.204.190.235). The custom domain `ehim.careshield.com` with ACM TLS goes live once DNS validation completes.
 
 ## Table of Contents
 
