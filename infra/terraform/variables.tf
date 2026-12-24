@@ -31,25 +31,25 @@ variable "azs" {
 variable "node_instance_types" {
   description = "Instance types for the EKS managed node group."
   type        = list(string)
-  default     = ["t3.large"]
+  default     = ["m7i-flex.large"]
 }
 
 variable "node_desired_size" {
   description = "Desired node count."
   type        = number
-  default     = 3
+  default     = 1
 }
 
 variable "node_min_size" {
-  description = "Minimum node count for cluster autoscaler headroom."
+  description = "Minimum node count."
   type        = number
-  default     = 2
+  default     = 1
 }
 
 variable "node_max_size" {
-  description = "Maximum node count."
+  description = "Maximum node count (headroom for rolling deploys / cluster autoscaler)."
   type        = number
-  default     = 6
+  default     = 3
 }
 
 variable "documents_bucket_name" {

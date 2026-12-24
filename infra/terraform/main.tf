@@ -58,6 +58,10 @@ module "eks" {
       labels = {
         workload = "ehim"
       }
+
+      tags = {
+        Name = "ehim-node"
+      }
     }
   }
 

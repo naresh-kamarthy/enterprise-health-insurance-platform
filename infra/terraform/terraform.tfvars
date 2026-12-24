@@ -1,0 +1,13 @@
+aws_region            = "ap-south-1"
+environment           = "staging"
+cluster_name          = "ehim"
+vpc_cidr              = "10.40.0.0/16"
+azs                   = ["ap-south-1a", "ap-south-1b"]
+node_instance_types   = ["m7i-flex.large"]
+node_desired_size     = 1
+node_min_size         = 1
+node_max_size         = 3
+documents_bucket_name = "ehim-claims-documents"
+redis_node_type       = "cache.t4g.small"
+domain_name           = "ehim.careshield.com"
+route53_zone_id       = ""
