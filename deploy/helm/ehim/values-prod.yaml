@@ -6,8 +6,10 @@
 global:
   imageTag: "" # set to the git SHA being deployed
   domain: ehim.careshield.com # override via --set global.domain=...
-  clusterIssuer: letsencrypt-prod
-  clusterIssuerEmail: ops@careshield.com
+  # TLS is terminated at the ALB with the ACM certificate — cert-manager is
+  # not installed on this cluster, so the ClusterIssuer must stay disabled.
+  clusterIssuer: ""
+  clusterIssuerEmail: ""
 
 config:
   WEB_ORIGIN: https://ehim.careshield.com # keep in sync with global.domain
