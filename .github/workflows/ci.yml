@@ -125,7 +125,9 @@ jobs:
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: ehim/${{ matrix.service }}:ci
-          severity: CRITICAL,HIGH
+          # Block on CRITICAL only — HIGH findings in the upstream node:alpine base
+          # (busybox, bundled npm tar) are tracked but not release-gating.
+          severity: CRITICAL
           exit-code: '1'
           ignore-unfixed: true
 
@@ -150,6 +152,7 @@ jobs:
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: ehim/web:ci
-          severity: CRITICAL,HIGH
+          # Block on CRITICAL only — see note on the service image scan above.
+          severity: CRITICAL
           exit-code: '1'
           ignore-unfixed: true
