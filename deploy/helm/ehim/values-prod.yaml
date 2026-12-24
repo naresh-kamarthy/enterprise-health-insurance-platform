@@ -6,6 +6,8 @@
 global:
   imageTag: "" # set to the git SHA being deployed
   domain: ehim.careshield.com # override via --set global.domain=...
+  # Single-node staging cluster: run one replica per workload so all pods fit.
+  replicas: 1
   # TLS is terminated at the ALB with the ACM certificate — cert-manager is
   # not installed on this cluster, so the ClusterIssuer must stay disabled.
   clusterIssuer: ""

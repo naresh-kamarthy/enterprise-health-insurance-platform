@@ -97,7 +97,6 @@ services:
       requests: { cpu: 100m, memory: 256Mi }
       limits: { cpu: "1", memory: 512Mi }
     env:
-      KAFKA_BROKERS: kafka:9092
 
   - name: provider-service
     image: ehim/provider-service
@@ -140,7 +139,6 @@ services:
       MEMBER_SERVICE_URL: http://member-service:3003
       QUOTE_SERVICE_URL: http://quote-service:3006
       CLAIMS_SERVICE_URL: http://claims-service:3008
-      KAFKA_BROKERS: kafka:9092
 
   - name: claims-service
     image: ehim/claims-service
@@ -154,7 +152,6 @@ services:
       PROVIDER_SERVICE_URL: http://provider-service:3004
       PRODUCT_SERVICE_URL: http://product-service:3005
       COVERAGE_SERVICE_URL: http://coverage-service:3007
-      KAFKA_BROKERS: kafka:9092
       DOCUMENT_STORAGE_DRIVER: s3
 
   - name: payments-service
@@ -176,7 +173,6 @@ services:
       limits: { cpu: "1", memory: 512Mi }
     env:
       AGENT_SERVICE_URL: http://agent-service:3011
-      KAFKA_BROKERS: kafka:9092
 
   - name: agent-service
     image: ehim/agent-service
