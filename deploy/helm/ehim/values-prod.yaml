@@ -14,7 +14,8 @@ global:
   clusterIssuerEmail: ""
 
 config:
-  WEB_ORIGIN: https://ehim.careshield.com # keep in sync with global.domain
+  # Public origin browsers use — the NLB EIPs serve HTTPS directly.
+  WEB_ORIGIN: https://13.204.190.235
   # Managed service endpoints — override via --set at deploy time:
   #   config.KAFKA_BROKERS  -> MSK cluster bootstrap servers
   #   config.REDIS_URL      -> ElastiCache primary endpoint (rediss://)

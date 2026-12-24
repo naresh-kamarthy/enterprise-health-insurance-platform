@@ -32,3 +32,8 @@ spec:
     - name: http
       port: 80
       targetPort: 80
+    # nginx terminates TLS in the web pod (self-signed or mounted secret);
+    # port 80 redirects to HTTPS.
+    - name: https
+      port: 443
+      targetPort: 443

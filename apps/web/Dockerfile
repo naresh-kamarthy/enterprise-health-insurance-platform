@@ -47,10 +47,17 @@ RUN npm run build:packages && npm run build -w @ehim/web
 
 FROM nginx:1.27-alpine AS runtime
 # Pull the latest Alpine security fixes (brotli, openssl) over the pinned base.
-RUN apk upgrade --no-cache
+RUN apk upgrade --no-cache && apk add --no-cache openssl
+# Default empty so envsubst always substitutes ${EHIM_HTTP_ACTION} (Kubernetes
+# sets it to an HTTP->HTTPS redirect; unset would leave a literal placeholder).
+ENV EHIM_HTTP_ACTION=""
 # nginx envsubst template — EHIM_NGINX_RESOLVER must be set (compose: 127.0.0.11,
 # Kubernetes: kube-dns ClusterIP) or the rendered resolver line is invalid.
 COPY apps/web/nginx.conf /etc/nginx/templates/default.conf.template
+# Shared server-block config included by the HTTP and HTTPS listeners.
+COPY apps/web/ehim-app.conf /etc/nginx/snippets/ehim-app.conf
+# Generates a self-signed TLS cert at /etc/nginx/tls when none is mounted.
+COPY --chmod=755 apps/web/15-ehim-tls.sh /docker-entrypoint.d/15-ehim-tls.sh
 COPY --from=build /app/apps/web/dist /usr/share/nginx/html
 
-EXPOSE 80
+EXPOSE 80 443

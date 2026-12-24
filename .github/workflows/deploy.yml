@@ -146,7 +146,7 @@ jobs:
             --set global.imageRegistry=${ECR_REGISTRY} \
             --set global.imageTag=${IMAGE_TAG} \
             --set global.domain=${DOMAIN} \
-            --set config.WEB_ORIGIN=https://${DOMAIN} \
+            --set config.WEB_ORIGIN=${{ vars.WEB_ORIGIN || 'https://13.204.190.235' }} \
             --set config.KAFKA_BROKERS=${{ vars.MSK_BOOTSTRAP_BROKERS }} \
             --set config.REDIS_URL=${{ vars.ELASTICACHE_URL }} \
             --set config.S3_BUCKET=${{ vars.S3_BUCKET_NAME }} \

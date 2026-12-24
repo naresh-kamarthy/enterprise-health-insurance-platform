@@ -1,5 +1,11 @@
 {{- range .Values.services }}
 {{- $svc := . }}
-{{ include "ehim.deployment" (dict "root" $ "Release" $.Release "Values" $.Values "name" $svc.name "image" $svc.image "port" $svc.port "replicas" (default $svc.replicas $.Values.global.replicas) "env" (default dict $svc.env) "resources" $svc.resources "tlsCertPath" (default "" $svc.tlsCertPath) "tlsKeyPath" (default "" $svc.tlsKeyPath)) }}
+{{/* Mount the TLS secret only when it actually exists in the cluster —
+     lookup is empty during `helm template`, so local renders stay clean. */}}
+{{- $tlsSecret := "" }}
+{{- if $svc.tlsSecretName }}
+{{- if lookup "v1" "Secret" $.Release.Namespace $svc.tlsSecretName }}{{- $tlsSecret = $svc.tlsSecretName }}{{- end }}
+{{- end }}
+{{ include "ehim.deployment" (dict "root" $ "Release" $.Release "Values" $.Values "name" $svc.name "image" $svc.image "port" $svc.port "replicas" (default $svc.replicas $.Values.global.replicas) "env" (default dict $svc.env) "resources" $svc.resources "tlsCertPath" (default "" $svc.tlsCertPath) "tlsKeyPath" (default "" $svc.tlsKeyPath) "tlsSecretName" $tlsSecret) }}
 ---
 {{- end }}

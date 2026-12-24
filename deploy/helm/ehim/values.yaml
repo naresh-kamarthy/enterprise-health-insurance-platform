@@ -202,6 +202,9 @@ services:
       EHIM_GATEWAY_UPSTREAM: "http://api-gateway:3001"
     ingressPath: /
     ingressPathType: Prefix
+    # TLS secret (tls.crt/tls.key) mounted at /etc/nginx/tls — enables the
+    # HTTPS listener + HTTP->HTTPS redirect when the Secret exists.
+    tlsSecretName: ehim-web-tls
 
 # Ingress for the whole platform. /api and /api/docs go to the gateway;
 # everything else to the web SPA.
