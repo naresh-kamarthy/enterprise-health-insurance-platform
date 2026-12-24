@@ -31,8 +31,11 @@ ingress:
     alb.ingress.kubernetes.io/scheme: internet-facing
     alb.ingress.kubernetes.io/target-type: ip
     alb.ingress.kubernetes.io/healthcheck-path: /health
-    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP":80},{"HTTPS":443}]'
-    alb.ingress.kubernetes.io/ssl-redirect: "443"
+    # HTTP-only until the ACM cert for global.domain is ISSUED (currently
+    # PENDING_VALIDATION) — re-enable HTTPS below once validated:
+    #   listen-ports: '[{"HTTP":80},{"HTTPS":443}]'
+    #   ssl-redirect: "443"
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP":80}]'
     alb.ingress.kubernetes.io/success-codes: 200-399
     # TLS: the ALB terminates TLS with the ACM certificate ARN passed at
     # deploy time (terraform output acm_certificate_arn → vars.ACM_CERT_ARN
