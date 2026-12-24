@@ -136,6 +136,10 @@ jobs:
           SECRETS_ARN: ${{ vars.SECRETS_MANAGER_ARN }}
           ACM_CERT_ARN: ${{ vars.ACM_CERT_ARN }}
         run: |
+          cert_args=()
+          if [ -n "$ACM_CERT_ARN" ]; then
+            cert_args+=(--set "ingress.annotations.alb\.ingress\.kubernetes\.io/certificate-arn=${ACM_CERT_ARN}")
+          fi
           helm upgrade --install ehim deploy/helm/ehim \
             --namespace ehim --create-namespace \
             -f deploy/helm/ehim/values-prod.yaml \
@@ -148,7 +152,7 @@ jobs:
             --set config.S3_BUCKET=${{ vars.S3_BUCKET_NAME }} \
             --set secretsManager.arn=${SECRETS_ARN} \
             --set secretsManager.region=${AWS_REGION} \
-            ${ACM_CERT_ARN:+--set ingress.annotations.alb\.ingress\.kubernetes\.io/certificate-arn=${ACM_CERT_ARN}} \
+            "${cert_args[@]}" \
             --wait --timeout 10m
 
       - name: Verify rollout

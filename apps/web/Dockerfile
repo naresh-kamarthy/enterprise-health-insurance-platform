@@ -46,6 +46,8 @@ COPY . .
 RUN npm run build:packages && npm run build -w @ehim/web
 
 FROM nginx:1.27-alpine AS runtime
+# Pull the latest Alpine security fixes (brotli, openssl) over the pinned base.
+RUN apk upgrade --no-cache
 COPY apps/web/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/apps/web/dist /usr/share/nginx/html
 
