@@ -67,14 +67,6 @@ spec:
             - name: TLS_KEY_PATH
               value: {{ .tlsKeyPath | quote }}
             {{- end }}
-            {{- if .tlsSecretName }}
-            # Web pods: redirect plain HTTP to HTTPS and point the nginx
-            # entrypoint at the mounted cert's SANs.
-            - name: EHIM_HTTP_ACTION
-              value: 'return 301 https://$host$request_uri;'
-            - name: EHIM_TLS_SAN
-              value: 'IP:13.204.190.235,IP:13.235.224.192'
-            {{- end }}
             {{- if $root.Values.secretsManager.arn }}
             - name: SECRETS_MANAGER_ARN
               value: {{ $root.Values.secretsManager.arn | quote }}
@@ -95,12 +87,6 @@ spec:
               port: http
             initialDelaySeconds: 15
             periodSeconds: 20
-          {{- if .tlsSecretName }}
-          volumeMounts:
-            - name: tls
-              mountPath: /etc/nginx/tls
-              readOnly: true
-          {{- end }}
           {{- with $root.Values.global.nodeSelector }}
           nodeSelector:
             {{- toYaml . | nindent 12 }}
@@ -109,12 +95,6 @@ spec:
           tolerations:
             {{- toYaml . | nindent 12 }}
           {{- end }}
-      {{- if .tlsSecretName }}
-      volumes:
-        - name: tls
-          secret:
-            secretName: {{ .tlsSecretName }}
-      {{- end }}
 ---
 apiVersion: v1
 kind: Service

@@ -47,10 +47,15 @@ RUN npm run build:packages && npm run build -w @ehim/web
 
 FROM nginx:1.27-alpine AS runtime
 # Pull the latest Alpine security fixes (brotli, openssl) over the pinned base.
-RUN apk upgrade --no-cache && apk add --no-cache openssl
+RUN apk upgrade --no-cache && apk add --no-cache openssl certbot
 # Default empty so envsubst always substitutes ${EHIM_HTTP_ACTION} (Kubernetes
 # sets it to an HTTP->HTTPS redirect; unset would leave a literal placeholder).
-ENV EHIM_HTTP_ACTION=""
+# EHIM_TLS_DOMAINS empty = self-signed only (compose/local); Kubernetes sets
+# the nip.io names so certbot can fetch a real Let's Encrypt cert.
+ENV EHIM_HTTP_ACTION="" \
+    EHIM_TLS_DOMAINS="" \
+    EHIM_ACME_WEBROOT=/var/www/acme
+RUN mkdir -p /var/www/acme
 # nginx envsubst template — EHIM_NGINX_RESOLVER must be set (compose: 127.0.0.11,
 # Kubernetes: kube-dns ClusterIP) or the rendered resolver line is invalid.
 COPY apps/web/nginx.conf /etc/nginx/templates/default.conf.template

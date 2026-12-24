@@ -1,11 +1,12 @@
-# Production overrides for AWS (EKS + ALB ingress controller + MSK +
-# ElastiCache + RDS + Secrets Manager). Deploy-time values (domain, image
-# tag, managed-service endpoints, secrets ARN) are injected with --set by
+# Production overrides for AWS (EKS + MSK + ElastiCache + RDS + Secrets
+# Manager). Traffic enters via the web-nlb Service on the static EIPs —
+# no domain/ingress. Deploy-time values (image tag, managed-service
+# endpoints, secrets ARN) are injected with --set by
 # .github/workflows/deploy.yml — see docs/deployment.md.
 
 global:
   imageTag: "" # set to the git SHA being deployed
-  domain: ehim.careshield.com # override via --set global.domain=...
+  domain: "" # unused while ingress is disabled
   # Single-node staging cluster: run one replica per workload so all pods fit.
   replicas: 1
   # TLS is terminated at the ALB with the ACM certificate — cert-manager is
@@ -15,7 +16,7 @@ global:
 
 config:
   # Public origin browsers use — the NLB EIPs serve HTTPS directly.
-  WEB_ORIGIN: https://13.204.190.235
+  WEB_ORIGIN: https://13.204.190.235.nip.io
   # Managed service endpoints — override via --set at deploy time:
   #   config.KAFKA_BROKERS  -> MSK cluster bootstrap servers
   #   config.REDIS_URL      -> ElastiCache primary endpoint (rediss://)
@@ -27,28 +28,10 @@ config:
   S3_REGION: ap-south-1
 
 ingress:
-  className: alb
-  annotations:
-    alb.ingress.kubernetes.io/scheme: internet-facing
-    alb.ingress.kubernetes.io/target-type: ip
-    alb.ingress.kubernetes.io/healthcheck-path: /health
-    # HTTP-only until the ACM cert for global.domain is ISSUED (currently
-    # PENDING_VALIDATION) — re-enable HTTPS below once validated:
-    #   listen-ports: '[{"HTTP":80},{"HTTPS":443}]'
-    #   ssl-redirect: "443"
-    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP":80}]'
-    alb.ingress.kubernetes.io/success-codes: 200-399
-    # TLS: the ALB terminates TLS with the ACM certificate ARN passed at
-    # deploy time (terraform output acm_certificate_arn → vars.ACM_CERT_ARN
-    # → --set ingress.annotations.alb\.ingress\.kubernetes\.io/certificate-arn).
-    # alb.ingress.kubernetes.io/wafv2-acl-arn: ""
-    # Null out nginx-controller annotations inherited from values.yaml —
-    # the ALB controller ignores them, but keeping the manifest clean.
-    nginx.ingress.kubernetes.io/proxy-body-size: null
-    nginx.ingress.kubernetes.io/proxy-read-timeout: null
-  tls:
-    enabled: true
-    secretName: ehim-tls
+  # Disabled: traffic enters via the web-nlb Service (static EIPs) straight
+  # to the nginx pods, which terminate TLS themselves. Re-enable only if a
+  # real domain + ACM cert are provisioned.
+  enabled: false
 
 secretsManager:
   arn: "" # set via --set secretsManager.arn=<terraform output>

@@ -7,7 +7,9 @@ name: deploy
 #   vars.AWS_ACCOUNT_ID        12-digit account id
 #   vars.EKS_CLUSTER_NAME      terraform output eks_cluster_name
 #   vars.AWS_DEPLOY_ROLE_ARN   IAM role ARN for GitHub OIDC (see docs/deployment.md)
-#   vars.EHIM_DOMAIN           public hostname, e.g. ehim.example.com
+#
+# Traffic is served on the web-nlb EIPs (https://13.204.190.235.nip.io) — no
+# custom domain or ACM cert required.
 #
 # Optional vars (fall back to terraform-output-derived defaults):
 #   vars.MSK_BOOTSTRAP_BROKERS, vars.ELASTICACHE_URL, vars.S3_BUCKET_NAME
@@ -111,7 +113,7 @@ jobs:
     needs: build-push
     environment:
       name: production
-      url: https://${{ vars.EHIM_DOMAIN }}
+      url: https://13.204.190.235.nip.io
 
     steps:
       - uses: actions/checkout@v4
@@ -132,27 +134,19 @@ jobs:
 
       - name: Helm upgrade
         env:
-          DOMAIN: ${{ vars.EHIM_DOMAIN }}
           SECRETS_ARN: ${{ vars.SECRETS_MANAGER_ARN }}
-          ACM_CERT_ARN: ${{ vars.ACM_CERT_ARN }}
         run: |
-          cert_args=()
-          if [ -n "$ACM_CERT_ARN" ]; then
-            cert_args+=(--set "ingress.annotations.alb\.ingress\.kubernetes\.io/certificate-arn=${ACM_CERT_ARN}")
-          fi
           helm upgrade --install ehim deploy/helm/ehim \
             --namespace ehim --create-namespace \
             -f deploy/helm/ehim/values-prod.yaml \
             --set global.imageRegistry=${ECR_REGISTRY} \
             --set global.imageTag=${IMAGE_TAG} \
-            --set global.domain=${DOMAIN} \
-            --set config.WEB_ORIGIN=${{ vars.WEB_ORIGIN || 'https://13.204.190.235' }} \
+            --set config.WEB_ORIGIN=https://13.204.190.235.nip.io \
             --set config.KAFKA_BROKERS=${{ vars.MSK_BOOTSTRAP_BROKERS }} \
             --set config.REDIS_URL=${{ vars.ELASTICACHE_URL }} \
             --set config.S3_BUCKET=${{ vars.S3_BUCKET_NAME }} \
             --set secretsManager.arn=${SECRETS_ARN} \
             --set secretsManager.region=${AWS_REGION} \
-            "${cert_args[@]}" \
             --wait --timeout 10m
 
       - name: Verify rollout
