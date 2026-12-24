@@ -1,6 +1,8 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PlatformRole } from '@ehim/contracts'
+import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider'
+import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs'
 import { DashboardPage } from '@/features/dashboard/DashboardPage'
 import { useDashboardData } from '@/features/dashboard/dashboardData'
 import { useServiceSocket } from '@/shared/lib/useServiceSocket'
@@ -53,15 +55,17 @@ function setRole(role: PlatformRole, extra: PlatformRole[] = []) {
 
 function renderPage() {
   return render(
-    <QueryClientProvider client={new QueryClient()}>
-      <ToastProvider>
-        <MemoryRouter>
-          <Suspense fallback={null}>
-            <DashboardPage />
-          </Suspense>
-        </MemoryRouter>
-      </ToastProvider>
-    </QueryClientProvider>,
+    <LocalizationProvider dateAdapter={AdapterDayjs}>
+      <QueryClientProvider client={new QueryClient()}>
+        <ToastProvider>
+          <MemoryRouter>
+            <Suspense fallback={null}>
+              <DashboardPage />
+            </Suspense>
+          </MemoryRouter>
+        </ToastProvider>
+      </QueryClientProvider>
+    </LocalizationProvider>,
   )
 }
 

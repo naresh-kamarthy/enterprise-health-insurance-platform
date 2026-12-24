@@ -1,6 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { PlatformRole } from '@ehim/contracts'
+import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider'
+import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs'
 import { MemoryRouter } from 'react-router'
 import { Suspense } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -186,13 +188,15 @@ function setRole(role: PlatformRole) {
 
 function renderPage(ui: React.ReactNode) {
   return render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <ToastProvider>
-        <MemoryRouter>
-          <Suspense fallback={null}>{ui}</Suspense>
-        </MemoryRouter>
-      </ToastProvider>
-    </QueryClientProvider>,
+    <LocalizationProvider dateAdapter={AdapterDayjs}>
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <ToastProvider>
+          <MemoryRouter>
+            <Suspense fallback={null}>{ui}</Suspense>
+          </MemoryRouter>
+        </ToastProvider>
+      </QueryClientProvider>
+    </LocalizationProvider>,
   )
 }
 
