@@ -41,19 +41,44 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image:
-          - ehim/api-gateway
-          - ehim/identity-service
-          - ehim/member-service
-          - ehim/provider-service
-          - ehim/product-service
-          - ehim/quote-service
-          - ehim/coverage-service
-          - ehim/claims-service
-          - ehim/payments-service
-          - ehim/finance-service
-          - ehim/agent-service
-          - ehim/web
+        include:
+          - image: ehim/api-gateway
+            dockerfile: docker/service.Dockerfile
+            buildArgs: SERVICE=api-gateway
+          - image: ehim/identity-service
+            dockerfile: docker/service.Dockerfile
+            buildArgs: SERVICE=identity-service
+          - image: ehim/member-service
+            dockerfile: docker/service.Dockerfile
+            buildArgs: SERVICE=member-service
+          - image: ehim/provider-service
+            dockerfile: docker/service.Dockerfile
+            buildArgs: SERVICE=provider-service
+          - image: ehim/product-service
+            dockerfile: docker/service.Dockerfile
+            buildArgs: SERVICE=product-service
+          - image: ehim/quote-service
+            dockerfile: docker/service.Dockerfile
+            buildArgs: SERVICE=quote-service
+          - image: ehim/coverage-service
+            dockerfile: docker/service.Dockerfile
+            buildArgs: SERVICE=coverage-service
+          - image: ehim/claims-service
+            dockerfile: docker/service.Dockerfile
+            buildArgs: SERVICE=claims-service
+          - image: ehim/payments-service
+            dockerfile: docker/service.Dockerfile
+            buildArgs: SERVICE=payments-service
+          - image: ehim/finance-service
+            dockerfile: docker/service.Dockerfile
+            buildArgs: SERVICE=finance-service
+          - image: ehim/agent-service
+            dockerfile: docker/service.Dockerfile
+            buildArgs: SERVICE=agent-service
+          - image: ehim/web
+            dockerfile: apps/web/Dockerfile
+            # Unused by the web Dockerfile (no ARG SERVICE) — kept for matrix uniformity.
+            buildArgs: SERVICE=web
 
     steps:
       - uses: actions/checkout@v4
@@ -73,8 +98,8 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: ${{ matrix.image == 'ehim/web' && 'apps/web/Dockerfile' || 'docker/service.Dockerfile' }}
-          build-args: ${{ matrix.image == 'ehim/web' && '' || format('SERVICE={0}', trimPrefix(matrix.image, 'ehim/')) }}
+          file: ${{ matrix.dockerfile }}
+          build-args: ${{ matrix.buildArgs }}
           tags: ${{ env.ECR_REGISTRY }}/${{ matrix.image }}:${{ env.IMAGE_TAG }}
           push: true
           cache-from: type=gha,scope=${{ matrix.image }}
