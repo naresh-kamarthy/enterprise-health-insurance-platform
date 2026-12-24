@@ -73,7 +73,7 @@ spec:
             - name: EHIM_HTTP_ACTION
               value: 'return 301 https://$host$request_uri;'
             - name: EHIM_TLS_SAN
-              value: 'IP:13.204.190.235,DNS:ehim.careshield.com'
+              value: 'IP:13.204.190.235,IP:13.235.224.192'
             {{- end }}
             {{- if $root.Values.secretsManager.arn }}
             - name: SECRETS_MANAGER_ARN
