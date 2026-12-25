@@ -91,9 +91,21 @@ fi
 
     # LE shortlived certs expire after ~160h — keep renewing for the life
     # of the container (replaces the cron job acme.sh would normally install).
+    # If the initial issuance lost the rollout race and no cert exists yet,
+    # retry hourly until one is issued — otherwise the pod would serve the
+    # self-signed fallback forever.
     while :; do
-        sleep 43200
-        acme renew >/dev/null 2>&1 || true
+        sleep 3600
+        if acme --list 2>/dev/null | grep -q "$first_id"; then
+            acme renew >/dev/null 2>&1 || true
+        elif acme --issue $domain_args -w "$ACME_WEBROOT" \
+                --server letsencrypt --cert-profile shortlived \
+                >/dev/null 2>&1; then
+            acme --install-cert -d "$first_id" \
+                --fullchain-file "$TLS_DIR/tls.crt" \
+                --key-file "$TLS_DIR/tls.key" \
+                --reloadcmd "/usr/sbin/nginx -s reload" >/dev/null 2>&1 || true
+        fi
     done
 ) &
 exit 0
