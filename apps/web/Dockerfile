@@ -37,8 +37,12 @@ WORKDIR /app
 
 ARG VITE_CLAIMS_SERVICE_URL
 ARG VITE_MEMBER_SERVICE_URL
+# Public path prefix the SPA is served under — must match the nginx
+# /careshield/ location. Empty/'/' serves at the domain root.
+ARG VITE_BASE_PATH=/careshield/
 ENV VITE_CLAIMS_SERVICE_URL=${VITE_CLAIMS_SERVICE_URL} \
-    VITE_MEMBER_SERVICE_URL=${VITE_MEMBER_SERVICE_URL}
+    VITE_MEMBER_SERVICE_URL=${VITE_MEMBER_SERVICE_URL} \
+    VITE_BASE_PATH=${VITE_BASE_PATH}
 
 COPY --from=deps /app ./
 COPY . .
@@ -47,11 +51,12 @@ RUN npm run build:packages && npm run build -w @ehim/web
 
 FROM nginx:1.27-alpine AS runtime
 # Pull the latest Alpine security fixes (brotli, openssl) over the pinned base.
-RUN apk upgrade --no-cache && apk add --no-cache openssl certbot
+RUN apk upgrade --no-cache && apk add --no-cache openssl
 # Default empty so envsubst always substitutes ${EHIM_HTTP_ACTION} (Kubernetes
 # sets it to an HTTP->HTTPS redirect; unset would leave a literal placeholder).
 # EHIM_TLS_DOMAINS empty = self-signed only (compose/local); Kubernetes sets
-# the nip.io names so certbot can fetch a real Let's Encrypt cert.
+# the public IPs + nip.io names so acme.sh can fetch a real Let's Encrypt
+# "shortlived" cert (the only profile that covers IP identifiers).
 ENV EHIM_HTTP_ACTION="" \
     EHIM_TLS_DOMAINS="" \
     EHIM_ACME_WEBROOT=/var/www/acme

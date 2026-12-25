@@ -43,6 +43,25 @@ describe('app entry', () => {
     expect(await screen.findByText('Welcome back', {}, { timeout: 15000 })).toBeTruthy()
   }, 30000)
 
+  it('mounts the router under the Vite base path when one is configured', async () => {
+    vi.stubEnv('BASE_URL', '/careshield/')
+    vi.resetModules()
+    // jsdom starts at / — move inside the basename or the router renders nothing.
+    window.history.replaceState({}, '', '/careshield/login')
+    stubFetch(() => new Response('{}', { status: 404 }))
+    const { default: PrefixedProviders } = await import('@/app/AppProviders')
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <PrefixedProviders />
+      </QueryClientProvider>,
+    )
+    // Links rendered by the router carry the /careshield basename.
+    const link = await screen.findByRole('link', { name: /create a policyholder account/i }, { timeout: 15000 })
+    expect(link.getAttribute('href')).toMatch(/^\/careshield\//)
+    vi.unstubAllEnvs()
+    window.history.replaceState({}, '', '/')
+  }, 30000)
+
   it('throws when the #root element is missing', async () => {
     vi.resetModules()
     await expect(import('@/main')).rejects.toThrow('Root element was not found')

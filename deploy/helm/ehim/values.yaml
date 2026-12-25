@@ -27,7 +27,7 @@ global:
 config:
   NODE_ENV: production
   LOG_LEVEL: info
-  WEB_ORIGIN: https://13.204.190.235.nip.io
+  WEB_ORIGIN: https://13.204.190.235
   AUTH_COOKIE_SECURE: "true"
   # Managed services reachable from the cluster. Override per environment.
   KAFKA_BROKERS: kafka:9092
@@ -203,11 +203,13 @@ services:
       # nginx's resolver does not apply search domains, so the short name
       # `api-gateway` does not resolve for variable proxy_pass.
       EHIM_GATEWAY_UPSTREAM: "http://api-gateway.ehim.svc.cluster.local:3001"
-      # HTTPS: redirect HTTP->HTTPS (exempting the ACME challenge path) and
-      # fetch a Let's Encrypt cert for the nip.io names via HTTP-01. Falls
-      # back to a self-signed cert when issuance is not possible.
-      EHIM_HTTP_ACTION: 'if ($request_uri !~ "^/\.well-known/acme-challenge/") { return 301 https://$ehim_https_host$request_uri; }'
-      EHIM_TLS_DOMAINS: "13.204.190.235.nip.io 13.235.224.192.nip.io"
+      # HTTPS: redirect HTTP->HTTPS on the same host (exempting the ACME
+      # challenge path) and fetch a Let's Encrypt "shortlived" cert covering
+      # both EIPs and their nip.io names via acme.sh HTTP-01 — LE IP certs
+      # last ~160h and are auto-renewed by the container entrypoint.
+      # Falls back to a self-signed cert when issuance is not possible.
+      EHIM_HTTP_ACTION: 'if ($request_uri !~ "^/\.well-known/acme-challenge/") { return 301 https://$host$request_uri; }'
+      EHIM_TLS_DOMAINS: "13.204.190.235 13.235.224.192 13.204.190.235.nip.io 13.235.224.192.nip.io"
       EHIM_TLS_SAN: "IP:13.204.190.235,IP:13.235.224.192,DNS:13.204.190.235.nip.io,DNS:13.235.224.192.nip.io"
     ingressPath: /
     ingressPathType: Prefix

@@ -8,7 +8,7 @@ name: deploy
 #   vars.EKS_CLUSTER_NAME      terraform output eks_cluster_name
 #   vars.AWS_DEPLOY_ROLE_ARN   IAM role ARN for GitHub OIDC (see docs/deployment.md)
 #
-# Traffic is served on the web-nlb EIPs (https://13.204.190.235.nip.io) — no
+# Traffic is served on the web-nlb EIPs (https://13.204.190.235) — no
 # custom domain or ACM cert required.
 #
 # Optional vars (fall back to terraform-output-derived defaults):
@@ -113,7 +113,7 @@ jobs:
     needs: build-push
     environment:
       name: production
-      url: https://13.204.190.235.nip.io
+      url: https://13.204.190.235
 
     steps:
       - uses: actions/checkout@v4
@@ -141,7 +141,7 @@ jobs:
             -f deploy/helm/ehim/values-prod.yaml \
             --set global.imageRegistry=${ECR_REGISTRY} \
             --set global.imageTag=${IMAGE_TAG} \
-            --set config.WEB_ORIGIN=https://13.204.190.235.nip.io \
+            --set config.WEB_ORIGIN=https://13.204.190.235 \
             --set config.KAFKA_BROKERS=${{ vars.MSK_BOOTSTRAP_BROKERS }} \
             --set config.REDIS_URL=${{ vars.ELASTICACHE_URL }} \
             --set config.S3_BUCKET=${{ vars.S3_BUCKET_NAME }} \
