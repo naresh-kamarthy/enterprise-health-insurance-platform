@@ -64,10 +64,13 @@ fi
     acme() { "$ACME_SH" --home "$ACME_HOME" "$@"; }
 
     # Retry: during a rollout the previous pod may still be a healthy NLB
-    # target and can answer the ACME challenge incorrectly.
+    # target and can answer the ACME challenge incorrectly (the token file
+    # only exists on this pod's filesystem). Keep trying for ~10 minutes so
+    # issuance survives the rollout window before falling back to the
+    # hourly retry loop below.
     attempt=0
     issued=0
-    while [ "$attempt" -lt 5 ]; do
+    while [ "$attempt" -lt 30 ]; do
         if acme --list 2>/dev/null | grep -q "$first_id"; then
             acme renew -d "$first_id" >/dev/null 2>&1 && issued=1 && break || true
         else
@@ -76,7 +79,7 @@ fi
                 >/dev/null 2>&1 && issued=1 && break || true
         fi
         attempt=$((attempt + 1))
-        sleep 30
+        sleep 20
     done
 
     # Deploy the cert into nginx's TLS dir and reload; --install-cert also
