@@ -261,6 +261,17 @@ export type UpdateMemberProfileRequest = z.infer<typeof updateMemberProfileReque
 export const dependentRelationshipSchema = z.enum(['SPOUSE', 'CHILD', 'PARENT', 'OTHER'])
 export type DependentRelationship = z.infer<typeof dependentRelationshipSchema>
 
+// Plan eligibility covers the primary member too, so SELF is a valid entry
+// in allowedRelationships even though dependents can never be SELF.
+export const coveredRelationshipSchema = z.enum([
+  'SELF',
+  'SPOUSE',
+  'CHILD',
+  'PARENT',
+  'OTHER',
+])
+export type CoveredRelationship = z.infer<typeof coveredRelationshipSchema>
+
 export const dependentStatusSchema = z.enum(['ACTIVE', 'REMOVED'])
 export type DependentStatus = z.infer<typeof dependentStatusSchema>
 
@@ -423,7 +434,7 @@ export const eligibilityRulesSchema = z.object({
   minEntryAge: z.number().int().min(0).max(120),
   maxEntryAge: z.number().int().min(0).max(120),
   maxChildAge: z.number().int().min(0).max(120).nullable(),
-  allowedRelationships: z.array(dependentRelationshipSchema).min(1),
+  allowedRelationships: z.array(coveredRelationshipSchema).min(1),
   waitingPeriodDays: z.number().int().min(0).max(3650),
 })
 export type EligibilityRules = z.infer<typeof eligibilityRulesSchema>

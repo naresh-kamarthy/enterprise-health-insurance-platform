@@ -1,5 +1,6 @@
 import mongoose, { Schema } from 'mongoose'
 import {
+  coveredRelationshipSchema,
   dependentRelationshipSchema,
   planVersionStatusSchema,
 } from '@ehim/contracts'
@@ -39,7 +40,7 @@ const eligibilityRulesSchema = new Schema(
     allowedRelationships: {
       type: [String],
       required: true,
-      enum: dependentRelationshipSchema.options,
+      enum: coveredRelationshipSchema.options,
     },
     waitingPeriodDays: { type: Number, required: true, min: 0 },
   },

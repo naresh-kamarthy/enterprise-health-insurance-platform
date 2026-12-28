@@ -78,7 +78,7 @@ export function VersionFormDialog({
           maxEntryAge: Number(values.maxEntryAge),
           maxChildAge:
             values.maxChildAge === '' ? null : Number(values.maxChildAge),
-          allowedRelationships: ['SPOUSE', 'CHILD', 'PARENT'],
+          allowedRelationships: ['SELF', 'SPOUSE', 'CHILD', 'PARENT'],
           waitingPeriodDays: Number(values.waitingDays),
         },
         premiumRules: {
