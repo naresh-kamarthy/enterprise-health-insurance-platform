@@ -142,9 +142,8 @@ services:
       context: .
       dockerfile: apps/web/Dockerfile
       args:
-        # Browser-reachable origins for the authorized Socket.IO endpoints.
-        # In compose the services are not published to the host; expose the
-        # ports you need or set these to your deployed hostnames.
+        # Only used by `vite dev` — production builds use the nginx
+        # /claims-socket/ + /member-socket/ proxies (EHIM_*_UPSTREAM below).
         VITE_CLAIMS_SERVICE_URL: ${VITE_CLAIMS_SERVICE_URL:-http://localhost:3008}
         VITE_MEMBER_SERVICE_URL: ${VITE_MEMBER_SERVICE_URL:-http://localhost:3003}
     ports:
@@ -153,6 +152,10 @@ services:
       # Docker embedded DNS for the nginx /api -> gateway proxy resolver.
       EHIM_NGINX_RESOLVER: 127.0.0.11
       EHIM_GATEWAY_UPSTREAM: http://gateway:3001
+      # Realtime Socket.IO upstreams for the /claims-socket/ and
+      # /member-socket/ nginx proxies.
+      EHIM_CLAIMS_UPSTREAM: http://claims-service:3008
+      EHIM_MEMBER_UPSTREAM: http://member-service:3003
     depends_on:
       - gateway
 

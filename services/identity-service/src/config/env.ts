@@ -4,6 +4,16 @@ export const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65_535).default(3002),
   WEB_ORIGIN: z.url().default('http://localhost:5173'),
+  // Optional path prefix the SPA is served under (e.g. /careshield). Used
+  // only when building emailed links — WEB_ORIGIN stays a bare origin for CORS.
+  WEB_BASE_PATH: z
+    .string()
+    .default('')
+    .transform((value) => {
+      const trimmed = value.replace(/\/+$/, '')
+      if (!trimmed) return ''
+      return trimmed.startsWith('/') ? trimmed : `/${trimmed}`
+    }),
   LOG_LEVEL: z
     .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
     .default('info'),
@@ -22,6 +32,10 @@ export const envSchema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((value) => value === 'true'),
+  // Auth endpoint rate limits (requests per 15-minute window per client IP).
+  LOGIN_RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(30),
+  AUTH_RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(120),
+  PASSWORD_RESET_RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(30),
   MONGODB_URI: z.string().min(1).optional(),
   REDIS_URL: z.url().optional(),
   MONGODB_DB_NAME: z.string().min(1).default('ehim'),

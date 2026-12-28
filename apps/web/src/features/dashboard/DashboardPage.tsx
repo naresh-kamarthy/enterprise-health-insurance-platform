@@ -1,7 +1,7 @@
 import { useAuthStore } from '../auth/authStore'
 import { hasAnyRole } from '@/app/shell/navigation'
-import { CLAIMS_REALTIME_URL } from '../claims/realtime'
-import { MEMBER_REALTIME_URL } from '../members/realtime'
+import { CLAIMS_REALTIME_URL, CLAIMS_SOCKET_PATH } from '../claims/realtime'
+import { MEMBER_REALTIME_URL, MEMBER_SOCKET_PATH } from '../members/realtime'
 import { useServiceSocket } from '@/shared/lib/useServiceSocket'
 import { useDashboardData } from './dashboardData'
 import { OperationsDashboard } from './OperationsDashboard'
@@ -39,6 +39,7 @@ export function DashboardPage() {
 
   useServiceSocket({
     socketUrl: CLAIMS_REALTIME_URL,
+    socketPath: CLAIMS_SOCKET_PATH,
     accessToken,
     enabled: d.canIntake && intakeSubscriptionKey !== '',
     subscriptionKey: intakeSubscriptionKey,
@@ -55,6 +56,7 @@ export function DashboardPage() {
   // --- Realtime: member event stream refreshes self-service widgets ---
   useServiceSocket({
     socketUrl: MEMBER_REALTIME_URL,
+    socketPath: MEMBER_SOCKET_PATH,
     accessToken,
     enabled: d.isSelf,
     eventName: 'member.event',

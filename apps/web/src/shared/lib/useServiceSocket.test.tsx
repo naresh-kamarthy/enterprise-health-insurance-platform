@@ -84,7 +84,7 @@ describe('useServiceSocket', () => {
       { wrapper },
     )
 
-    expect(createServiceSocket).toHaveBeenCalledWith('http://svc', 'tok')
+    expect(createServiceSocket).toHaveBeenCalledWith('http://svc', 'tok', undefined)
     expect(socketMock.on).toHaveBeenCalledWith('claim.updated', expect.any(Function))
     expect(socketMock.on).toHaveBeenCalledWith('connect', expect.any(Function))
 

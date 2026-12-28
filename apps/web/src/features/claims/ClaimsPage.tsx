@@ -20,7 +20,7 @@ import {
   PRODUCT_BROWSE_ROLES,
 } from '@/app/shell/navigation'
 import { useServiceSocket } from '@/shared/lib/useServiceSocket'
-import { CLAIMS_REALTIME_URL } from './realtime'
+import { CLAIMS_REALTIME_URL, CLAIMS_SOCKET_PATH } from './realtime'
 import {
   fetchMyClaims,
   fetchMyPriorAuthorizations,
@@ -516,6 +516,7 @@ export function ClaimsPage() {
   // above remain the recovery path when the socket is unavailable.
   useServiceSocket({
     socketUrl: CLAIMS_REALTIME_URL,
+    socketPath: CLAIMS_SOCKET_PATH,
     accessToken,
     enabled: subscriptionKey !== '',
     subscriptionKey,

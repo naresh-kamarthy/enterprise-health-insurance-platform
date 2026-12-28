@@ -190,7 +190,7 @@ export async function provisionUser(input: {
   audit('USER_PROVISIONED', user.id, { roles: input.role })
 
   const token = await createPasswordResetToken(user.id)
-  const inviteUrl = `${env.WEB_ORIGIN}/reset-password?token=${encodeURIComponent(token)}&invite=1`
+  const inviteUrl = `${env.WEB_ORIGIN}${env.WEB_BASE_PATH}/reset-password?token=${encodeURIComponent(token)}&invite=1`
   try {
     await sendStaffInviteEmail({ to: user.email, displayName: user.displayName, inviteUrl })
     audit('USER_INVITE_SENT', user.id)
@@ -351,7 +351,7 @@ export async function requestPasswordReset(email: string) {
   }
 
   const token = await createPasswordResetToken(user.id)
-  const resetUrl = `${env.WEB_ORIGIN}/reset-password?token=${encodeURIComponent(token)}`
+  const resetUrl = `${env.WEB_ORIGIN}${env.WEB_BASE_PATH}/reset-password?token=${encodeURIComponent(token)}`
   try {
     await sendPasswordResetEmail({ to: user.email, displayName: user.displayName, resetUrl })
     audit('PASSWORD_RESET_REQUESTED', user.id, { delivered: true })

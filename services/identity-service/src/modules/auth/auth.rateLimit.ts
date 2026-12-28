@@ -1,4 +1,5 @@
 import { rateLimit } from 'express-rate-limit'
+import { env } from '../../config/env.ts'
 import { RedisRateLimitStore } from './auth.redisStore.ts'
 
 const rateLimited = {
@@ -10,7 +11,7 @@ const rateLimited = {
 
 export const loginRateLimit = rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: 10,
+  limit: env.LOGIN_RATE_LIMIT_MAX,
   standardHeaders: true,
   legacyHeaders: false,
   store: new RedisRateLimitStore(),
@@ -19,7 +20,7 @@ export const loginRateLimit = rateLimit({
 
 export const authRateLimit = rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: 60,
+  limit: env.AUTH_RATE_LIMIT_MAX,
   standardHeaders: true,
   legacyHeaders: false,
   store: new RedisRateLimitStore(),
@@ -28,7 +29,7 @@ export const authRateLimit = rateLimit({
 
 export const passwordResetRateLimit = rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: 20,
+  limit: env.PASSWORD_RESET_RATE_LIMIT_MAX,
   standardHeaders: true,
   legacyHeaders: false,
   store: new RedisRateLimitStore(),

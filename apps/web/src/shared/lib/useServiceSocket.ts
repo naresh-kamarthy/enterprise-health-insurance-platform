@@ -21,8 +21,10 @@ export function useServiceSocket({
   eventName,
   onConnect,
   invalidateQueries = [],
+  socketPath,
 }: {
   socketUrl: string
+  socketPath?: string | undefined
   accessToken: string | null | undefined
   enabled?: boolean
   subscriptionKey?: string
@@ -44,7 +46,7 @@ export function useServiceSocket({
   useEffect(() => {
     if (!accessToken || !enabled || subscriptionKey === '') return
 
-    const socket = createServiceSocket(socketUrl, accessToken)
+    const socket = createServiceSocket(socketUrl, accessToken, socketPath)
 
     const onUpdate = () => {
       for (const queryKey of invalidateRef.current) {
@@ -62,5 +64,5 @@ export function useServiceSocket({
       socket.off(eventName, onUpdate)
       socket.disconnect()
     }
-  }, [socketUrl, accessToken, enabled, subscriptionKey, eventName, queryClient])
+  }, [socketUrl, socketPath, accessToken, enabled, subscriptionKey, eventName, queryClient])
 }

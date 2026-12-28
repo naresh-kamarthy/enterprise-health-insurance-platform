@@ -3,9 +3,9 @@
 # Builds the Vite SPA and serves it with nginx. /api/* is reverse-proxied to
 # the api-gateway so the browser only ever talks to one origin.
 #
-# Realtime sockets (claims/member) connect directly to their service origins;
-# pass VITE_CLAIMS_SERVICE_URL / VITE_MEMBER_SERVICE_URL as build args when
-# those endpoints are reachable from the browser (see docs/deployment.md).
+# Realtime sockets (claims/member) connect directly to their service origins
+# in `vite dev`; production builds use the same-origin /claims-socket/ and
+# /member-socket/ nginx proxies instead (EHIM_*_UPSTREAM env vars).
 
 ARG NODE_VERSION=26
 
@@ -59,7 +59,9 @@ RUN apk upgrade --no-cache && apk add --no-cache openssl
 # "shortlived" cert (the only profile that covers IP identifiers).
 ENV EHIM_HTTP_ACTION="" \
     EHIM_TLS_DOMAINS="" \
-    EHIM_ACME_WEBROOT=/var/www/acme
+    EHIM_ACME_WEBROOT=/var/www/acme \
+    EHIM_CLAIMS_UPSTREAM="" \
+    EHIM_MEMBER_UPSTREAM=""
 RUN mkdir -p /var/www/acme
 # nginx envsubst template — EHIM_NGINX_RESOLVER must be set (compose: 127.0.0.11,
 # Kubernetes: kube-dns ClusterIP) or the rendered resolver line is invalid.

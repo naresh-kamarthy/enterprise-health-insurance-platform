@@ -5,9 +5,14 @@ import { io, type Socket } from 'socket.io-client'
  * Domain sockets verify the same JWT access token issued by identity-service;
  * REST read APIs remain the recovery path when the socket is unavailable.
  */
-export function createServiceSocket(serviceUrl: string, accessToken: string): Socket {
+export function createServiceSocket(
+  serviceUrl: string,
+  accessToken: string,
+  path?: string,
+): Socket {
   return io(serviceUrl, {
     auth: { token: accessToken },
     transports: ['websocket', 'polling'],
+    ...(path ? { path } : {}),
   })
 }
